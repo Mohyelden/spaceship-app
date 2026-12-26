@@ -7,6 +7,8 @@ import type { VideoId } from '@/src/storage/progress';
 import { colors, radii } from '@/src/theme/colors';
 import { fonts } from '@/src/theme/typography';
 import { Button, IconButton } from './ui/Button';
+import { Gloss } from './ui/Gloss';
+import { Icon } from './ui/Icon';
 import { Screen } from './ui/Screen';
 import { TopBar } from './ui/TopBar';
 
@@ -16,16 +18,16 @@ type Props = {
   canSkip: boolean;
   onFinished: () => void;
   onBack?: () => void;
-  /** Short tip shown over the last seconds of the video (help button reminder) */
-  endTip?: string;
 };
 
-export function VideoScreen({ videoId, canSkip, onFinished, onBack, endTip }: Props) {
+export function VideoScreen({ videoId, canSkip, onFinished, onBack }: Props) {
   const meta = VIDEO_SOURCES[videoId];
   const [progress, setProgress] = useState(0);
   const [needsTap, setNeedsTap] = useState(false);
-  const [showTip, setShowTip] = useState(false);
   const finishedRef = useRef(false);
+  const [area, setArea] = useState({ w: 0, h: 0 });
+  // largest box with the video's own shape that fits the free space (no black bars)
+  const boxW = Math.min(area.w, area.h * meta.ratio);
 
   const player = useVideoPlayer(meta.source, (p) => {
     p.loop = false;
@@ -60,11 +62,16 @@ export function VideoScreen({ videoId, canSkip, onFinished, onBack, endTip }: Pr
 
   useEventListener(player, 'timeUpdate', ({ currentTime }) => {
     const d = player.duration;
-    if (d > 0) {
-      setProgress(currentTime / d);
-      if (endTip) setShowTip(d - currentTime < 7);
-    }
+    if (d > 0) setProgress(currentTime / d);
   });
+
+  // start once the file is ready (on web the play() above runs before the element exists)
+  const started = useRef(false);
+  useEffect(() => {
+    if (status !== 'readyToPlay' || started.current) return;
+    started.current = true;
+    player.play();
+  }, [status, player]);
 
   // Browsers block autoplay with sound until the user taps: show a big play button.
   useEffect(() => {
@@ -79,6 +86,11 @@ export function VideoScreen({ videoId, canSkip, onFinished, onBack, endTip }: Pr
     // expo-video exposes mute as a settable property (documented API)
     // eslint-disable-next-line react-hooks/immutability
     player.muted = !player.muted;
+  };
+
+  const retry = () => {
+    started.current = false; // play again as soon as it is ready
+    player.replaceAsync(meta.source).catch(() => {});
   };
 
   const toggle = () => {
@@ -97,14 +109,15 @@ export function VideoScreen({ videoId, canSkip, onFinished, onBack, endTip }: Pr
             <View style={[styles.fill, { width: `${Math.min(progress, 1) * 100}%` }]} />
           </View>
           <View style={styles.controls}>
-            <IconButton icon={isPlaying ? '❚❚' : '▶'} label={isPlaying ? 'إيقاف مؤقت' : 'تشغيل'} onPress={toggle} />
-            <IconButton icon={muted ? '🔇' : '🔊'} label={muted ? 'تشغيل الصوت' : 'كتم الصوت'} onPress={toggleMute} />
+            <IconButton icon={isPlaying ? 'pause' : 'play'} label={isPlaying ? 'إيقاف مؤقت' : 'تشغيل'} onPress={toggle} />
+            <IconButton icon={muted ? 'mute' : 'sound'} label={muted ? 'تشغيل الصوت' : 'كتم الصوت'} onPress={toggleMute} />
             <View style={{ flex: 1 }}>
               {canSkip || failed ? (
                 <Button title="تخطي" icon="⏭" variant="secondary" size="md" onPress={finish} />
               ) : (
                 <View style={styles.locked} accessibilityLabel="التخطي غير متاح في المشاهدة الأولى">
-                  <Text style={styles.lockedText}>🔒 التخطي متاح بعد المشاهدة الأولى</Text>
+                  <Text style={styles.lockedText}>التخطي متاح بعد المشاهدة الأولى</Text>
+                  <Icon name="lock" size={26} />
                 </View>
               )}
             </View>
@@ -112,7 +125,8 @@ export function VideoScreen({ videoId, canSkip, onFinished, onBack, endTip }: Pr
         </View>
       }
     >
-      <View style={styles.player}>
+      <View style={styles.area} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+      <View style={[styles.player, { width: boxW, height: boxW / meta.ratio }]}>
         <VideoView style={styles.video} player={player} contentFit="contain" nativeControls={false} />
 
         {loading && !failed ? (
@@ -124,39 +138,35 @@ export function VideoScreen({ videoId, canSkip, onFinished, onBack, endTip }: Pr
 
         {needsTap && !isPlaying && !failed && !loading ? (
           <Pressable style={styles.overlay} onPress={() => player.play()} accessibilityLabel="تشغيل الفيديو">
-            <View style={styles.bigPlay}>
-              <Text style={styles.bigPlayIcon}>▶</Text>
-            </View>
+            <Gloss tone="sun" radius={50} depth={8} style={styles.bigPlay}>
+              <Icon name="play" size={60} />
+            </Gloss>
             <Text style={styles.overlayText}>اضغط لتشغيل الفيديو</Text>
           </Pressable>
         ) : null}
 
         {failed ? (
           <View style={styles.overlay}>
-            <Text style={styles.overlayText}>تعذّر تشغيل الفيديو على هذا الجهاز</Text>
-            <Button title="متابعة المهمة" icon="🚀" onPress={finish} style={{ minWidth: 220 }} />
+            <Text style={styles.overlayText}>الفيديو لم يُحمَّل، حاول مرة أخرى</Text>
+            <Button title="إعادة المحاولة" icon="🔄" onPress={retry} style={{ minWidth: 220 }} />
+            <Button title="متابعة المهمة" icon="🚀" variant="secondary" size="md" onPress={finish} style={{ minWidth: 220 }} />
           </View>
         ) : null}
 
-        {showTip && endTip ? (
-          <View style={styles.tip}>
-            <Text style={styles.tipText}>{endTip}</Text>
-          </View>
-        ) : null}
+      </View>
       </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  area: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   player: {
-    flex: 1,
-    minHeight: 240,
     borderRadius: radii.lg,
     overflow: 'hidden',
     backgroundColor: '#000',
-    borderWidth: 3,
-    borderColor: 'rgba(255,255,255,0.18)',
+    borderWidth: 5,
+    borderColor: '#8FA0F5',
   },
   video: { width: '100%', height: '100%' },
   overlay: {
@@ -168,40 +178,22 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   overlayText: { fontFamily: fonts.bold, color: colors.white, fontSize: 16, textAlign: 'center' },
-  bigPlay: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    backgroundColor: colors.sun,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 5,
-    borderColor: '#FFF1B8',
-  },
-  bigPlayIcon: { fontSize: 40, color: colors.ink, marginLeft: 6 },
-  tip: {
-    position: 'absolute',
-    left: 12,
-    right: 12,
-    bottom: 12,
-    backgroundColor: colors.sun,
-    borderRadius: radii.md,
-    padding: 12,
-  },
-  tipText: { fontFamily: fonts.black, color: colors.ink, fontSize: 15, textAlign: 'center', lineHeight: 24 },
+  bigPlay: { width: 100, height: 106 },
   footer: { gap: 10 },
-  track: { height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden' },
+  track: { height: 14, borderRadius: 7, backgroundColor: '#0B0F3C', borderWidth: 2, borderColor: '#8FA0F5', overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: colors.sun },
   controls: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
   locked: {
     minHeight: 50,
     borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.glassLine,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 2,
+    borderColor: '#5A66B8',
+    backgroundColor: 'rgba(12,16,60,0.75)',
+    flexDirection: 'row-reverse',
+    gap: 6,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 8,
   },
-  lockedText: { fontFamily: fonts.bold, color: colors.onDarkSoft, fontSize: 13, textAlign: 'center' },
+  lockedText: { fontFamily: fonts.bold, color: colors.onDarkSoft, fontSize: 14, textAlign: 'center' },
 });

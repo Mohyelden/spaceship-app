@@ -7,6 +7,7 @@ import {
   writeSave,
   type LevelId,
   type SaveData,
+  type SkinId,
   type StatKey,
   type Stats,
   type StudentProgress,
@@ -16,22 +17,35 @@ import {
 type GameStore = {
   hydrated: boolean;
   save: SaveData;
-  /** Code of the student playing right now (null = logged out) */
+  /** The player on this device (set as soon as the save is loaded – there is no login screen) */
   code: string | null;
 
   hydrate: () => Promise<void>;
-  login: (code: string) => Promise<{ firstTime: boolean }>;
-  logout: () => void;
   setHintMode: (mode: HintMode) => Promise<void>;
   markVideoSeen: (id: VideoId) => Promise<void>;
   completeLevel: (level: LevelId) => Promise<void>;
+  /** crystals really given by the last completeLevel (0 when the level was replayed) */
+  lastGift: number;
   addXp: (amount: number, badge?: string) => Promise<void>;
+  addCrystals: (amount: number) => void;
+  /** a right answer: crystals + one unit of fuel */
+  reward: (crystals: number) => void;
+  /** false = not enough fuel */
+  burnFuel: () => boolean;
+  /** true = new record */
+  finishRace: (score: number, crystals: number) => boolean;
+  toggleMusic: () => void;
+  /** wear a skin; buys it first when `price` is given. false = not enough crystals */
+  wearSkin: (skin: SkinId, price?: number) => boolean;
   track: (key: StatKey, field: keyof Stats, by?: number) => void;
   resetStudent: (code: string) => Promise<void>;
-  deleteStudent: (code: string) => Promise<void>;
 };
 
-export const normalizeCode = (raw: string) => raw.trim().toUpperCase().replace(/\s+/g, '');
+export const PLAYER = 'PLAYER';
+/** crystal gift for finishing a level the first time */
+export const LEVEL_CRYSTALS = 50;
+/** fuel: a new player can race once at once, then answers fill the tank */
+export const START_FUEL = 5, FLIGHT_FUEL = 5, MAX_FUEL = 30;
 
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -60,32 +74,20 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     hydrate: async () => {
       const save = await loadSave();
-      set({ save, hydrated: true });
-    },
-
-    login: async (raw) => {
-      const code = normalizeCode(raw);
-      const { save } = get();
-      const existing = save.students[code];
-      const student = existing ?? newStudent(code);
-      const updated: StudentProgress = {
-        ...student,
-        logins: student.logins + 1,
-        lastLoginAt: Date.now(),
-      };
+      // keep the progress of whoever played last on this device, else start a fresh player
+      const code = save.lastCode && save.students[save.lastCode] ? save.lastCode : PLAYER;
+      const player = save.students[code] ?? newStudent(code);
       set({
         code,
+        hydrated: true,
         save: {
           ...save,
           lastCode: code,
-          students: { ...save.students, [code]: updated },
+          students: { ...save.students, [code]: { ...player, logins: player.logins + 1, lastLoginAt: Date.now() } },
         },
       });
       await persistNow();
-      return { firstTime: !existing };
     },
-
-    logout: () => set({ code: null }),
 
     setHintMode: async (mode) => {
       set({ save: { ...get().save, hintMode: mode } });
@@ -97,9 +99,12 @@ export const useGameStore = create<GameStore>((set, get) => {
       await persistNow();
     },
 
+    lastGift: 0,
     completeLevel: async (level) => {
+      const id = get().save.lastCode;
+      set({ lastGift: id && get().save.students[id]?.completed[level] ? 0 : LEVEL_CRYSTALS });
       updateStudent((s) =>
-        s.completed[level] ? s : { ...s, completed: { ...s.completed, [level]: true }, xp: s.xp + 50 }
+        s.completed[level] ? s : { ...s, completed: { ...s.completed, [level]: true }, xp: s.xp + 50, crystals: (s.crystals ?? 0) + LEVEL_CRYSTALS }
       );
       await persistNow();
     },
@@ -111,6 +116,54 @@ export const useGameStore = create<GameStore>((set, get) => {
         badges: badge && !s.badges.includes(badge) ? [...s.badges, badge] : s.badges,
       }));
       persistSoon();
+    },
+
+    addCrystals: (amount) => {
+      updateStudent((s) => ({ ...s, crystals: (s.crystals ?? 0) + amount }));
+      persistSoon();
+    },
+
+    reward: (crystals) => {
+      updateStudent((s) => ({ ...s, crystals: (s.crystals ?? 0) + crystals, fuel: Math.min(MAX_FUEL, (s.fuel ?? START_FUEL) + 1) }));
+      persistSoon();
+    },
+
+    burnFuel: () => {
+      const { code, save } = get();
+      const fuel = (code ? save.students[code]?.fuel : undefined) ?? START_FUEL;
+      if (fuel < FLIGHT_FUEL) return false;
+      updateStudent((s) => ({ ...s, fuel: fuel - FLIGHT_FUEL }));
+      persistSoon();
+      return true;
+    },
+
+    finishRace: (score, crystals) => {
+      const { code, save } = get();
+      const best = (code ? save.students[code]?.best : 0) ?? 0;
+      updateStudent((s) => ({ ...s, crystals: (s.crystals ?? 0) + crystals, best: Math.max(best, score) }));
+      persistSoon();
+      return score > best;
+    },
+
+    toggleMusic: () => {
+      set({ save: { ...get().save, musicOff: !get().save.musicOff } });
+      persistSoon();
+    },
+
+    wearSkin: (skin, price) => {
+      const { code, save } = get();
+      const st = code ? save.students[code] : null;
+      if (!st) return false;
+      const owned = skin === 'classic' || !!st.skins?.includes(skin);
+      if (!owned && (price === undefined || (st.crystals ?? 0) < price)) return false;
+      updateStudent((s) => ({
+        ...s,
+        skin,
+        skins: owned ? s.skins : [...(s.skins ?? []), skin],
+        crystals: owned ? s.crystals : (s.crystals ?? 0) - (price ?? 0),
+      }));
+      persistSoon();
+      return true;
     },
 
     track: (key, field, by = 1) => {
@@ -128,17 +181,6 @@ export const useGameStore = create<GameStore>((set, get) => {
       set({ save: { ...save, students: { ...save.students, [code]: fresh } } });
       await persistNow();
     },
-
-    deleteStudent: async (code) => {
-      const { save } = get();
-      const students = { ...save.students };
-      delete students[code];
-      set({
-        save: { ...save, students, lastCode: save.lastCode === code ? null : save.lastCode },
-        code: get().code === code ? null : get().code,
-      });
-      await persistNow();
-    },
   };
 });
 
@@ -146,6 +188,10 @@ export const useGameStore = create<GameStore>((set, get) => {
 
 export function useStudent(): StudentProgress | null {
   return useGameStore((s) => (s.code ? s.save.students[s.code] ?? null : null));
+}
+
+export function useSkin(): SkinId {
+  return useStudent()?.skin ?? 'classic';
 }
 
 export function useHintMode(): HintMode {

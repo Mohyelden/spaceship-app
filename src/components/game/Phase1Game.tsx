@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Polygon, Rect } from 'react-native-svg';
 import { feedbackFor } from '@/src/hints/hintEngine';
 import { useStepHints } from '@/src/hints/useStepHints';
@@ -15,9 +15,12 @@ import { colors, radii } from '@/src/theme/colors';
 import { fonts } from '@/src/theme/typography';
 import { Button } from '../ui/Button';
 import { Feedback, type Tone } from '../ui/Feedback';
+import { Gloss, Panel } from '../ui/Gloss';
+import { BattleHud } from '@/src/battle/BattleHud';
+import { foeOf } from '@/src/battle/foes';
 import { HelpButton } from '../ui/HelpButton';
 import { Screen } from '../ui/Screen';
-import { TopBar } from '../ui/TopBar';
+import { Title3D } from '../ui/Title3D';
 import { DndProvider, Draggable, DropZone } from './DragDrop';
 
 type Props = {
@@ -52,6 +55,7 @@ export function Phase1Game({
   retryButton = 'كرر المغامرة لتتخطى هذه المرحلة',
 }: Props) {
   const { hints, mode, wrong, correct, help, helpOn } = useStepHints(stat);
+  const short = useWindowDimensions().height < 720;
   const [deck] = useState(() => [...ROLE_ORDER].sort(() => Math.random() - 0.5));
   const [placed, setPlaced] = useState<Partial<Record<CardRole, boolean>>>({});
   const [failedRole, setFailedRole] = useState<CardRole | null>(null);
@@ -94,46 +98,63 @@ export function Phase1Game({
   }
 
   const showHint1 = hints.shown >= 1 && failedRole && !solved;
+  // hint 2: two cards stay lit (one of them is right) and the rest are dimmed; the board itself is never coloured
   const glow = hints.shown >= 2 && !solved ? failedRole : null;
+  const lit = glow ? new Set<CardRole>([glow, ...deck.filter((r) => r !== glow && !placed[r]).slice(0, 1)]) : null;
 
   return (
     <DndProvider<CardRole> onDrop={onDrop} onDragChange={setDragging}>
       <Screen
         scroll
+        bg="engine"
         scrollEnabled={!dragging}
         header={
-          <TopBar
+          <BattleHud
             title={title}
-            subtitle={subtitle}
             onBack={onBack}
+            foe={foeOf(stat)}
+            hp={solved ? 1 : 1 - (ROLE_ORDER.filter((r) => placed[r]).length / ROLE_ORDER.length) * (stat === 'bank' ? 1 : 0.35)}
+            intro={true}
             left={mode === 'on_demand' ? <HelpButton enabled={helpOn} onPress={() => setMsg({ text: feedbackFor(help(), mode), tone: 'hint' })} /> : null}
           />
         }
+        footer={
+          done || solved ? undefined : showHint1 && failedRole ? (
+            // hint 1 lives at the bottom of the screen, not next to the rectangle (document rule)
+            <View style={styles.hintCard}>
+              <Text style={styles.hintTitle}>تلميح: أين توضع بطاقة «{ROLE_LABELS[failedRole]}»؟</Text>
+              <ArrowHint role={failedRole} k={short ? 0.56 : 0.7} />
+            </View>
+          ) : (
+            <Feedback message={msg.text} tone={msg.tone} compact={short} />
+          )
+        }
       >
-        <Text style={styles.problem}>
-          {problem.dividend} ÷ {problem.divisor}
-        </Text>
+        {/* short phones: the numbers are already on the board */}
+        {short ? null : (
+          <View style={styles.problem}>
+            <Title3D text={`${problem.dividend} ÷ ${problem.divisor}`} size={34} />
+          </View>
+        )}
 
-        <View style={styles.boardCard}>
-          <Board problem={problem} placed={placed} glow={glow} />
-        </View>
+        <Panel light bodyStyle={[styles.boardCard, short && { padding: 6 }]}>
+          <Board problem={problem} placed={placed} short={short} />
+        </Panel>
 
         {!done && !solved ? (
-          <View style={styles.tray}>
+          <View style={[styles.tray, short && { gap: 7, marginTop: 9 }]}>
             {deck.map((role) =>
               placed[role] ? null : (
-                <Draggable key={role} item={role} style={styles.cardWrap}>
+                <Draggable key={role} item={role} disabled={!!lit && !lit.has(role)} style={styles.cardWrap}>
                   {({ selected, dragging: lifted }) => (
-                    <View
-                      style={[
-                        styles.card,
-                        selected && styles.cardSelected,
-                        glow === role && styles.cardGlow,
-                        lifted && styles.cardLifted,
-                      ]}
+                    <Gloss
+                      tone={lit?.has(role) ? 'mint' : selected ? 'sun' : 'grape'}
+                      radius={20}
+                      style={[lit && !lit.has(role) && styles.cardDim, lifted && styles.cardLifted]}
+                      faceStyle={[styles.card, short && styles.cardShort]}
                     >
-                      <Text style={[styles.cardText, glow === role && { color: colors.white }]}>{ROLE_LABELS[role]}</Text>
-                    </View>
+                      <Text style={styles.cardText}>{ROLE_LABELS[role]}</Text>
+                    </Gloss>
                   )}
                 </Draggable>
               )
@@ -141,17 +162,11 @@ export function Phase1Game({
           </View>
         ) : null}
 
-        {!done && !solved ? <Text style={styles.trayHint}>اسحب البطاقة، أو اضغطها ثم اضغط مكانها</Text> : null}
+        {!done && !solved && !short ? <Text style={styles.trayHint}>اسحب البطاقة، أو اضغطها ثم اضغط مكانها</Text> : null}
 
-        <View style={styles.feedback}>
-          <Feedback message={msg.text} tone={msg.tone} />
-        </View>
-
-        {/* hint 1 lives at the bottom of the screen, not next to the rectangle (document rule) */}
-        {showHint1 && failedRole ? (
-          <View style={styles.hintCard}>
-            <Text style={styles.hintTitle}>تلميح: أين توضع بطاقة «{ROLE_LABELS[failedRole]}»؟</Text>
-            <ArrowHint role={failedRole} />
+        {done || solved ? (
+          <View style={styles.feedback}>
+            <Feedback message={msg.text} tone={msg.tone} />
           </View>
         ) : null}
 
@@ -164,31 +179,37 @@ export function Phase1Game({
 
 /* ---------------- Board ---------------- */
 
-function NumberPill({ value, glow }: { value: number; glow?: boolean }) {
+function NumberPill({ value, short }: { value: number; short?: boolean }) {
   return (
-    <View style={[styles.pill, glow && styles.pillGlow]}>
-      <Text style={[styles.pillText, glow && { color: colors.white }]}>{value}</Text>
-    </View>
+    <Gloss tone="sea" radius={14} depth={short ? 4 : 5} faceStyle={[styles.pill, short && { height: 29 }]}>
+      <Text style={[styles.pillText, short && { fontSize: 20, lineHeight: 26 }]}>{value}</Text>
+    </Gloss>
   );
 }
 
-function Slot({ role, filled }: { role: CardRole; filled?: boolean }) {
+function Slot({ role, filled, short }: { role: CardRole; filled?: boolean; short?: boolean }) {
   return (
     <DropZone id={role} disabled={filled} style={styles.slotWrap}>
-      {({ hovered, armed }) => (
+      {({ hovered, armed }) =>
+        filled ? (
+          <Gloss tone="mint" radius={14} depth={5} style={{ width: 104 }} faceStyle={{ height: short ? 27 : 41 }}>
+            <Text style={styles.slotDone} numberOfLines={1}>
+              {ROLE_LABELS[role]}
+            </Text>
+          </Gloss>
+        ) : (
         <View
           style={[
             styles.slot,
-            filled && styles.slotFilled,
-            !filled && armed && styles.slotArmed,
-            !filled && hovered && styles.slotHover,
+            short && { height: 32 },
+            armed && styles.slotArmed,
+            hovered && styles.slotHover,
           ]}
         >
-          <Text style={[styles.slotText, filled && { color: colors.white }]} numberOfLines={1} adjustsFontSizeToFit>
-            {filled ? ROLE_LABELS[role] : 'ضع هنا'}
-          </Text>
+          <Text style={styles.slotText}>ضع هنا</Text>
         </View>
-      )}
+        )
+      }
     </DropZone>
   );
 }
@@ -196,11 +217,11 @@ function Slot({ role, filled }: { role: CardRole; filled?: boolean }) {
 function Board({
   problem,
   placed,
-  glow,
+  short,
 }: {
   problem: Phase1Problem;
   placed: Partial<Record<CardRole, boolean>>;
-  glow: CardRole | null;
+  short?: boolean;
 }) {
   return (
     <View style={styles.board}>
@@ -209,8 +230,8 @@ function Board({
         <View style={styles.leftCol} />
         <View style={styles.topRight}>
           <View style={styles.stack}>
-            <NumberPill value={roleValue(problem, 'quotient')} glow={glow === 'quotient'} />
-            <Slot role="quotient" filled={placed.quotient} />
+            <NumberPill short={short} value={roleValue(problem, 'quotient')} />
+            <Slot short={short} role="quotient" filled={placed.quotient} />
           </View>
         </View>
       </View>
@@ -218,17 +239,17 @@ function Board({
       <View style={styles.rowMid}>
         {/* divisor: outside, left */}
         <View style={[styles.leftCol, styles.stack]}>
-          <NumberPill value={roleValue(problem, 'divisor')} glow={glow === 'divisor'} />
-          <Slot role="divisor" filled={placed.divisor} />
+          <NumberPill short={short} value={roleValue(problem, 'divisor')} />
+          <Slot short={short} role="divisor" filled={placed.divisor} />
         </View>
         {/* the rectangle */}
-        <View style={styles.rect}>
+        <View style={[styles.rect, short && { minHeight: 104, padding: 5 }]}>
           <View style={[styles.stack, { alignSelf: 'flex-start' }]}>
-            <NumberPill value={roleValue(problem, 'dividend')} glow={glow === 'dividend'} />
-            <Slot role="dividend" filled={placed.dividend} />
+            <NumberPill short={short} value={roleValue(problem, 'dividend')} />
+            <Slot short={short} role="dividend" filled={placed.dividend} />
           </View>
           <View style={{ alignSelf: 'flex-end' }}>
-            <NumberPill value={roleValue(problem, 'remainder')} glow={glow === 'remainder'} />
+            <NumberPill short={short} value={roleValue(problem, 'remainder')} />
           </View>
         </View>
       </View>
@@ -237,7 +258,7 @@ function Board({
       <View style={styles.rowBottom}>
         <View style={styles.leftCol} />
         <View style={styles.bottomRight}>
-          <Slot role="remainder" filled={placed.remainder} />
+          <Slot short={short} role="remainder" filled={placed.remainder} />
         </View>
       </View>
     </View>
@@ -246,11 +267,11 @@ function Board({
 
 /* ---------------- Hint 1: little rectangle + guiding arrow (bottom of screen) ---------------- */
 
-function ArrowHint({ role }: { role: CardRole }) {
+function ArrowHint({ role, k }: { role: CardRole; k: number }) {
   const W = 200;
   const H = 120;
   const rect = { x: 60, y: 30, w: 100, h: 60 };
-  const c = colors.sunDeep;
+  const c = '#FFE600';
   let arrow: string;
   switch (role) {
     case 'divisor': // arrow pointing left, outside, top-left
@@ -267,8 +288,8 @@ function ArrowHint({ role }: { role: CardRole }) {
   }
   return (
     <View style={{ alignItems: 'center' }}>
-      <Svg width={W} height={H}>
-        <Rect x={rect.x} y={rect.y} width={rect.w} height={rect.h} rx={8} fill={colors.seaSoft} stroke={colors.seaDeep} strokeWidth={3} />
+      <Svg width={W * k} height={H * k} viewBox={`0 0 ${W} ${H}`}>
+        <Rect x={rect.x} y={rect.y} width={rect.w} height={rect.h} rx={4} fill="#5B9BD5" stroke="#2F5F8F" strokeWidth={3} />
         <Polygon points={arrow} fill={c} stroke={colors.ink} strokeWidth={1.5} />
       </Svg>
     </View>
@@ -276,19 +297,13 @@ function ArrowHint({ role }: { role: CardRole }) {
 }
 
 const styles = StyleSheet.create({
-  problem: { fontFamily: fonts.black, color: colors.white, fontSize: 30, lineHeight: 44, textAlign: 'center', marginBottom: 8 },
-  boardCard: {
-    backgroundColor: colors.white,
-    borderRadius: radii.xl,
-    padding: 12,
-    borderWidth: 3,
-    borderColor: colors.paperLine,
-  },
+  problem: { alignItems: 'center', marginBottom: 6 },
+  boardCard: { padding: 10 },
   board: { gap: 6 },
   rowTop: { flexDirection: 'row' },
   rowMid: { flexDirection: 'row', gap: 8 },
   rowBottom: { flexDirection: 'row' },
-  leftCol: { width: 98 },
+  leftCol: { width: 104 },
   topRight: { flex: 1, alignItems: 'flex-end' },
   bottomRight: { flex: 1, alignItems: 'flex-end' },
   stack: { alignItems: 'center', gap: 4 },
@@ -302,23 +317,14 @@ const styles = StyleSheet.create({
     padding: 10,
     justifyContent: 'space-between',
   },
-  pill: {
-    minWidth: 64,
-    paddingHorizontal: 10,
-    height: 42,
-    borderRadius: radii.sm,
-    backgroundColor: colors.seaDeep,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pillGlow: { backgroundColor: colors.mint, shadowColor: colors.mint, shadowOpacity: 0.9, shadowRadius: 10 },
-  pillText: { fontFamily: fonts.black, color: colors.white, fontSize: 22, lineHeight: 32 },
+  pill: { minWidth: 72, paddingHorizontal: 12, height: 42 },
+  pillText: { fontFamily: fonts.black, color: colors.white, fontSize: 25, lineHeight: 36, textShadowColor: 'rgba(0,40,110,0.8)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 1 },
   slotWrap: {},
   slot: {
-    width: 98,
-    height: 38,
+    width: 104,
+    height: 46,
     borderRadius: radii.sm,
-    borderWidth: 2,
+    borderWidth: 3,
     borderStyle: 'dashed',
     borderColor: colors.sunDeep,
     backgroundColor: colors.sunSoft,
@@ -328,18 +334,20 @@ const styles = StyleSheet.create({
   },
   slotArmed: { borderColor: colors.grape, backgroundColor: colors.grapeSoft },
   slotHover: { borderStyle: 'solid', borderColor: colors.grapeDeep, backgroundColor: '#D9CCFF', transform: [{ scale: 1.06 }] },
-  slotFilled: { borderStyle: 'solid', borderColor: colors.mintDeep, backgroundColor: colors.mint },
-  slotText: { fontFamily: fonts.bold, fontSize: 13, color: colors.inkSoft },
+  slotDone: { fontFamily: fonts.black, color: colors.white, fontSize: 17, lineHeight: 26 },
+  slotText: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 24, color: colors.inkSoft },
   feedback: { marginTop: 12 },
   hintCard: {
-    marginTop: 10,
     backgroundColor: colors.sunSoft,
     borderRadius: radii.lg,
     borderWidth: 2,
     borderColor: colors.sun,
-    padding: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 2,
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
   },
-  hintTitle: { fontFamily: fonts.black, color: '#7A4B00', fontSize: 14, textAlign: 'center' },
+  hintTitle: { flex: 1, fontFamily: fonts.black, color: '#7A4B00', fontSize: 17, textAlign: 'center' },
   tray: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -349,20 +357,10 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   cardWrap: {},
-  card: {
-    minWidth: 128,
-    height: 54,
-    paddingHorizontal: 14,
-    borderRadius: radii.md,
-    backgroundColor: colors.grape,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderBottomWidth: 5,
-    borderBottomColor: colors.grapeDeep,
-  },
-  cardSelected: { borderWidth: 3, borderColor: colors.sun, borderBottomColor: colors.sun },
-  cardGlow: { backgroundColor: colors.mint, borderBottomColor: colors.mintDeep },
+  card: { minWidth: 140, height: 56, paddingHorizontal: 16 },
+  cardShort: { minWidth: 128, height: 45, paddingHorizontal: 10 },
+  cardDim: { opacity: 0.25 },
   cardLifted: { shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 8 } },
-  cardText: { fontFamily: fonts.black, color: colors.white, fontSize: 17 },
-  trayHint: { fontFamily: fonts.regular, color: colors.onDarkSoft, fontSize: 13, textAlign: 'center', marginTop: 8, marginBottom: 8 },
+  cardText: { fontFamily: fonts.black, color: colors.white, fontSize: 21, lineHeight: 31, textShadowColor: 'rgba(20,0,80,0.75)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 1 },
+  trayHint: { fontFamily: fonts.regular, color: '#DDE6FF', fontSize: 15, textAlign: 'center', marginTop: 8, marginBottom: 8 },
 });

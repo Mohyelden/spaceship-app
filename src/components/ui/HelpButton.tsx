@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'react';
-
-import { Animated, Pressable, StyleSheet, Text } from 'react-native';
-import { colors, radii } from '@/src/theme/colors';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { fonts } from '@/src/theme/typography';
+import { Gloss } from './Gloss';
+import { Icon } from './Icon';
 
 /**
- * "طلب المساعدة 💡" — on-demand group only.
- * Dim & disabled until the 2nd consecutive error on the current step; then it pulses.
+ * «مساعدة» — on-demand group only.
+ * Dim & disabled until the 2nd consecutive error on the current step; then it glows and pulses.
  */
 export function HelpButton({ enabled, onPress }: { enabled: boolean; onPress: () => void }) {
   const pulse = useState(() => new Animated.Value(0))[0];
-
   useEffect(() => {
     if (!enabled) {
       pulse.setValue(0);
@@ -18,8 +17,8 @@ export function HelpButton({ enabled, onPress }: { enabled: boolean; onPress: ()
     }
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(pulse, { toValue: 1, duration: 550, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 0, duration: 550, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 1, duration: 480, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 480, useNativeDriver: true }),
       ])
     );
     loop.start();
@@ -27,36 +26,22 @@ export function HelpButton({ enabled, onPress }: { enabled: boolean; onPress: ()
   }, [enabled, pulse]);
 
   return (
-    <Animated.View
-      style={{ transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) }] }}
-    >
-      <Pressable
-        onPress={onPress}
-        disabled={!enabled}
-        accessibilityRole="button"
-        accessibilityLabel="طلب المساعدة"
-        accessibilityState={{ disabled: !enabled }}
-        style={[styles.btn, enabled ? styles.on : styles.off]}
-      >
-        <Text style={[styles.bulb, !enabled && { opacity: 0.45 }]}>💡</Text>
-        <Text style={[styles.label, { color: enabled ? colors.ink : colors.onDarkSoft }]}>مساعدة</Text>
+    <Animated.View style={{ transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] }) }] }}>
+      <Pressable onPress={onPress} disabled={!enabled} accessibilityRole="button" accessibilityLabel="طلب المساعدة" accessibilityState={{ disabled: !enabled }} hitSlop={6}>
+        {({ pressed }) => (
+          <Gloss tone={enabled ? 'sun' : 'slate'} radius={18} depth={5} pressed={pressed} faceStyle={styles.face} style={{ opacity: enabled ? 1 : 0.75 }}>
+            <View style={{ opacity: enabled ? 1 : 0.4 }}>
+              <Icon name="bulb" size={32} />
+            </View>
+            <Text style={[styles.label, { color: enabled ? '#5A2A00' : '#AEB8F5' }]}>مساعدة</Text>
+          </Gloss>
+        )}
       </Pressable>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  btn: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    height: 44,
-    borderRadius: radii.pill,
-    borderWidth: 2,
-  },
-  on: { backgroundColor: colors.sun, borderColor: '#FFF1B8' },
-  off: { backgroundColor: 'rgba(255,255,255,0.08)', borderColor: 'rgba(255,255,255,0.15)' },
-  bulb: { fontSize: 20 },
-  label: { fontFamily: fonts.black, fontSize: 14 },
+  face: { flexDirection: 'row-reverse', gap: 3, paddingHorizontal: 9, height: 45 },
+  label: { fontFamily: fonts.black, fontSize: 15 },
 });

@@ -1,73 +1,95 @@
 import { type ReactNode, useEffect, useState } from 'react';
-
 import { Animated, Easing, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { colors, radii } from '@/src/theme/colors';
+import Svg, { Defs, Path, RadialGradient, Stop } from 'react-native-svg';
 import { fonts } from '@/src/theme/typography';
-import { Robot } from './ui/Art';
+import { Float, PopIn, Robot, Ship } from './ui/Art';
+import { Panel } from './ui/Gloss';
+import { Icon, plain } from './ui/Icon';
 import { Screen } from './ui/Screen';
-import { StarsProgress } from './ui/StarsProgress';
+import { CountUp, StarsProgress } from './ui/StarsProgress';
+import { Title3D } from './ui/Title3D';
 
-const PIECES = ['★', '✦', '●', '▲', '■'];
-const PIECE_COLORS = [colors.sun, colors.sea, colors.pink, colors.mint, colors.peach, colors.grape];
+const COLORS = ['#FFC629', '#25B4FF', '#FF5DBE', '#2BD466', '#FF9331', '#8B4DFF', '#FFFFFF'];
 
-export function Confetti({ count = 28 }: { count?: number }) {
+/** Paper confetti: tumbling strips, squares and dots */
+export function Confetti({ count = 44 }: { count?: number }) {
   const { width, height } = useWindowDimensions();
-  const [items] = useState(
-    () =>
-      Array.from({ length: count }, (_, i) => ({
-        x: Math.random() * width,
-        delay: Math.random() * 900,
-        dur: 2200 + Math.random() * 1800,
-        ch: PIECES[i % PIECES.length],
-        color: PIECE_COLORS[i % PIECE_COLORS.length],
-        size: 12 + Math.random() * 12,
-        v: new Animated.Value(0),
-      }))
+  const [items] = useState(() =>
+    Array.from({ length: count }, (_, i) => ({
+      x: Math.random() * width,
+      delay: Math.random() * 1400,
+      dur: 2300 + Math.random() * 2200,
+      c: COLORS[i % COLORS.length],
+      w: 7 + Math.random() * 7,
+      h: i % 3 ? 12 + Math.random() * 10 : 9,
+      sway: 30 + Math.random() * 60,
+      turns: 2 + Math.random() * 4,
+      round: i % 5 === 0,
+      v: new Animated.Value(0),
+    }))
   );
-
   useEffect(() => {
     const anims = items.map((it) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.delay(it.delay),
-          Animated.timing(it.v, { toValue: 1, duration: it.dur, easing: Easing.linear, useNativeDriver: true }),
-        ])
-      )
+      Animated.loop(Animated.sequence([Animated.delay(it.delay), Animated.timing(it.v, { toValue: 1, duration: it.dur, easing: Easing.linear, useNativeDriver: true })]))
     );
     anims.forEach((a) => a.start());
     return () => anims.forEach((a) => a.stop());
   }, [items]);
-
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+    <View style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]} pointerEvents="none">
       {items.map((it, i) => (
-        <Animated.Text
+        <Animated.View
           key={i}
           style={{
-            position: 'absolute',
-            left: it.x,
-            top: -30,
-            fontSize: it.size,
-            color: it.color,
+            position: 'absolute', left: it.x, top: -30, width: it.w, height: it.h, borderRadius: it.round ? 20 : 2, backgroundColor: it.c,
             transform: [
               { translateY: it.v.interpolate({ inputRange: [0, 1], outputRange: [0, height + 60] }) },
-              { rotate: it.v.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '540deg'] }) },
+              { translateX: it.v.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [0, it.sway, 0, -it.sway, 0] }) },
+              { rotateX: it.v.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${it.turns * 360}deg`] }) },
+              { rotateZ: it.v.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${it.turns * 140}deg`] }) },
             ],
           }}
-        >
-          {it.ch}
-        </Animated.Text>
+        />
       ))}
     </View>
   );
 }
 
-/** Level complete / final screen: big stars, message, progress bar, actions */
+/** Rotating light rays behind a prize */
+export function Rays({ size = 420 }: { size?: number }) {
+  const spin = useState(() => new Animated.Value(0))[0];
+  useEffect(() => {
+    const l = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 16000, easing: Easing.linear, useNativeDriver: true }));
+    l.start();
+    return () => l.stop();
+  }, [spin]);
+  const c = size / 2;
+  const d = Array.from({ length: 12 }, (_, i) => {
+    const a = (i / 12) * Math.PI * 2, b = a + Math.PI / 14;
+    return `M ${c} ${c} L ${c + c * Math.cos(a)} ${c + c * Math.sin(a)} L ${c + c * Math.cos(b)} ${c + c * Math.sin(b)} Z`;
+  }).join(' ');
+  return (
+    <Animated.View pointerEvents="none" style={{ position: 'absolute', width: size, height: size, transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}>
+      <Svg width={size} height={size}>
+        <Defs>
+          <RadialGradient id="ray" cx={c} cy={c} r={c} gradientUnits="userSpaceOnUse">
+            <Stop offset="0" stopColor="#FFE98A" stopOpacity="0.85" />
+            <Stop offset="1" stopColor="#FFB52E" stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+        <Path d={d} fill="url(#ray)" />
+      </Svg>
+    </Animated.View>
+  );
+}
+
+/** Level complete / final screen: stars land one by one, prize crystals, ship repair bar, actions */
 export function Celebration({
   stars,
   bigStars,
   title,
   message,
+  gift = 0,
   children,
 }: {
   /** stars for the progress bar (total earned) */
@@ -76,42 +98,48 @@ export function Celebration({
   bigStars: number;
   title: string;
   message: string;
+  /** crystals just earned (hidden when 0) */
+  gift?: number;
   children: ReactNode;
 }) {
-  const pop = useState(() => new Animated.Value(0))[0];
-  const spin = useState(() => new Animated.Value(0))[0];
-  useEffect(() => {
-    Animated.spring(pop, { toValue: 1, friction: 4, tension: 60, useNativeDriver: true }).start();
-    Animated.loop(Animated.timing(spin, { toValue: 1, duration: 9000, easing: Easing.linear, useNativeDriver: true })).start();
-  }, [pop, spin]);
-
+  const { width } = useWindowDimensions();
+  const main = Math.min(170, width * 0.4);
   return (
     <Screen scroll center>
       <Confetti />
       <View style={styles.wrap}>
-        <View style={styles.burstWrap}>
-          <Animated.View
-            style={[
-              styles.burst,
-              { transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] },
-            ]}
-          />
-          <Animated.View style={[styles.starsRow, { transform: [{ scale: pop }] }]}>
-            {Array.from({ length: bigStars }, (_, i) => (
-              <Text key={i} style={[styles.bigStar, bigStars > 1 && i !== Math.floor(bigStars / 2) && styles.sideStar]}>
-                ★
-              </Text>
-            ))}
-          </Animated.View>
+        <View style={[styles.stage, { height: main * 1.45 }]}>
+          <Rays size={main * 2.6} />
+          <View style={styles.starsRow}>
+            {Array.from({ length: bigStars }, (_, i) => {
+              const big = bigStars === 1 || i === Math.floor(bigStars / 2);
+              return (
+                <PopIn key={i} delay={250 + i * 330} from={3} style={{ marginHorizontal: -main * 0.07, marginBottom: big ? main * 0.18 : 0, zIndex: big ? 2 : 1 }}>
+                  <Float by={big ? 12 : 7} ms={1200 + i * 200}>
+                    <Icon name="starSpin" size={big ? main : main * 0.72} />
+                  </Float>
+                </PopIn>
+              );
+            })}
+          </View>
         </View>
-        <Text style={styles.title}>{title}</Text>
-        <View style={styles.msgRow}>
-          <Robot size={52} />
-          <Text style={styles.msg}>{message}</Text>
-        </View>
-        <View style={styles.card}>
-          <StarsProgress stars={stars} />
-        </View>
+        <PopIn delay={300}>
+          <Title3D text={plain(title)} size={Math.min(34, width * 0.075)} color="#FFE66B" edge="#FF7A00" outline="#4A1200" />
+        </PopIn>
+        <Panel bodyStyle={styles.card} style={{ width: '100%' }}>
+          <View style={styles.msgRow}>
+            {bigStars === 3 ? <Ship size={74} /> : <Robot size={88} mood="happy" />}
+            <Text style={styles.msg}>{plain(message)}</Text>
+          </View>
+          {gift > 0 ? (
+          <View style={styles.prize}>
+            <Text style={styles.prizeText}>+</Text>
+            <CountUp to={gift} style={styles.prizeText} />
+            <Icon name="crystalSpin" size={42} />
+          </View>
+          ) : null}
+          <StarsProgress stars={stars} compact />
+        </Panel>
         <View style={styles.actions}>{children}</View>
       </View>
     </Screen>
@@ -119,36 +147,13 @@ export function Celebration({
 }
 
 const styles = StyleSheet.create({
-  wrap: { alignItems: 'center', gap: 14, paddingVertical: 16 },
-  burstWrap: { width: 220, height: 170, alignItems: 'center', justifyContent: 'center' },
-  burst: {
-    position: 'absolute',
-    width: 170,
-    height: 170,
-    borderRadius: 40,
-    backgroundColor: 'rgba(255,200,61,0.16)',
-    borderWidth: 2,
-    borderColor: 'rgba(255,200,61,0.35)',
-  },
+  wrap: { alignItems: 'center', gap: 10, paddingVertical: 8 },
+  stage: { alignItems: 'center', justifyContent: 'center', width: '100%' },
   starsRow: { flexDirection: 'row', alignItems: 'flex-end' },
-  bigStar: {
-    fontSize: 110,
-    lineHeight: 130,
-    color: colors.sun,
-    textShadowColor: 'rgba(255,200,61,0.9)',
-    textShadowRadius: 18,
-  },
-  sideStar: { fontSize: 70, lineHeight: 90 },
-  title: { fontFamily: fonts.black, color: colors.white, fontSize: 26, lineHeight: 40, textAlign: 'center' },
-  msgRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingHorizontal: 8 },
-  msg: { flex: 1, fontFamily: fonts.bold, color: colors.onDarkSoft, fontSize: 16, lineHeight: 26, textAlign: 'right' },
-  card: {
-    width: '100%',
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderRadius: radii.lg,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.glassLine,
-  },
-  actions: { width: '100%', gap: 12, marginTop: 4 },
+  card: { padding: 12, gap: 6 },
+  msgRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6 },
+  msg: { flex: 1, fontFamily: fonts.bold, color: '#FFFFFF', fontSize: 18, lineHeight: 28, textAlign: 'right' },
+  prize: { flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: 2, backgroundColor: 'rgba(0,0,0,0.28)', borderRadius: 22, paddingHorizontal: 16 },
+  prizeText: { fontFamily: fonts.black, color: '#8CF0FF', fontSize: 28, lineHeight: 42 },
+  actions: { width: '100%', gap: 9 },
 });

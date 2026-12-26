@@ -1,17 +1,17 @@
-import {
-  Cairo_400Regular,
-  Cairo_500Medium,
-  Cairo_700Bold,
-  Cairo_800ExtraBold,
-} from '@expo-google-fonts/cairo';
+import { BalooBhaijaan2_500Medium } from '@expo-google-fonts/baloo-bhaijaan-2/500Medium';
+import { BalooBhaijaan2_700Bold } from '@expo-google-fonts/baloo-bhaijaan-2/700Bold';
+import { BalooBhaijaan2_800ExtraBold } from '@expo-google-fonts/baloo-bhaijaan-2/800ExtraBold';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { I18nManager, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Doors } from '@/src/fx/Doors';
+import { FxLayer } from '@/src/fx/FxLayer';
+import { setMusicMuted, setTrack } from '@/src/sound/music';
 import { useGameStore } from '@/src/store/gameStore';
 import { colors } from '@/src/theme/colors';
 
@@ -39,16 +39,20 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
 export default function RootLayout() {
   const hydrate = useGameStore((s) => s.hydrate);
   const hydrated = useGameStore((s) => s.hydrated);
-  const [fontsLoaded, fontError] = useFonts({
-    Cairo_400Regular,
-    Cairo_500Medium,
-    Cairo_700Bold,
-    Cairo_800ExtraBold,
-  });
+  const [fontsLoaded, fontError] = useFonts({ BalooBhaijaan2_500Medium, BalooBhaijaan2_700Bold, BalooBhaijaan2_800ExtraBold });
 
   useEffect(() => {
     hydrate();
   }, [hydrate]);
+
+  const path = usePathname();
+  const musicOff = useGameStore((s) => !!s.save.musicOff);
+  useEffect(() => setMusicMuted(musicOff), [musicOff]);
+  useEffect(() => {
+    // silence while a video is talking
+    const talking = path === '/' || path.includes('video');
+    setTrack(talking ? null : /cabin|check|phase|gate|fly/.test(path) ? 'battle' : 'menu');
+  }, [path]);
 
   const ready = hydrated && (fontsLoaded || !!fontError);
 
@@ -70,6 +74,8 @@ export default function RootLayout() {
             gestureEnabled: false,
           }}
         />
+        {path === '/' ? null : <Doors key={path} />}
+        <FxLayer />
       </GestureHandlerRootView>
     </SafeAreaProvider>
   );

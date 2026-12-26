@@ -2,25 +2,25 @@ import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { Celebration } from '@/src/components/Celebration';
 import { Button } from '@/src/components/ui/Button';
-import { useRequireLogin } from '@/src/components/useGuard';
 import { playSound } from '@/src/sound/sounds';
-import { starsOf, useStudent } from '@/src/store/gameStore';
+import { starsOf, useGameStore, useStudent } from '@/src/store/gameStore';
 
 export default function PrepComplete() {
-  const ok = useRequireLogin();
   const router = useRouter();
   const student = useStudent();
+  const gift = useGameStore((s) => s.lastGift);
   useEffect(() => playSound('win'), []);
-  if (!ok || !student) return null;
+  if (!student) return null;
 
   return (
     <Celebration
+      gift={gift}
       stars={starsOf(student)}
       bigStars={1}
       title="أتممت المستوى التمهيدي!"
-      message="رائع يا قائد! أصلحت المحرك الأول وحصلت على النجمة الأولى ⭐ وامتلأ ثلث شريط التقدم."
+      message="أحسنت يا قائد الفضاء! أصلحنا المحرك الأول وحصلت على النجمة الأولى ⭐"
     >
-      <Button title="انتقل للمستوى الأول: القسمة على رقم واحد" icon="🚀" variant="success" onPress={() => router.replace('/level1/video')} />
+      <Button title="انتقل للمستوى الأول: القسمة على رقم واحد" icon="🚀" variant="success" onPress={() => router.replace({ pathname: '/fly', params: { to: 'level1', next: '1' } })} />
       <Button title="بنك المسائل للتدريب الحر" icon="🏦" variant="secondary" size="md" onPress={() => router.replace('/bank/prep')} />
       <Button title="كرر المغامرة" icon="🔁" variant="secondary" size="md" onPress={() => router.replace('/prep/phase1')} />
       <Button title="خريطة المستويات" icon="🗺️" variant="secondary" size="md" onPress={() => router.replace('/map')} />

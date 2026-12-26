@@ -1,6 +1,6 @@
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 
-export type SoundId = 'correct' | 'wrong' | 'hint' | 'win' | 'launch';
+export type SoundId = 'correct' | 'wrong' | 'hint' | 'win' | 'launch' | 'tap' | 'pick' | 'drop' | 'crystal' | 'combo' | 'unlock' | 'laser' | 'boom' | 'zap' | 'boost' | 'coin' | 'versus';
 
 const SOURCES: Record<SoundId, number> = {
   correct: require('../../assets/sounds/correct.wav'),
@@ -8,6 +8,18 @@ const SOURCES: Record<SoundId, number> = {
   hint: require('../../assets/sounds/hint.wav'),
   win: require('../../assets/sounds/win.wav'),
   launch: require('../../assets/sounds/launch.wav'),
+  tap: require('../../assets/sounds/tap.wav'),
+  pick: require('../../assets/sounds/pick.wav'),
+  drop: require('../../assets/sounds/drop.wav'),
+  crystal: require('../../assets/sounds/crystal.wav'),
+  combo: require('../../assets/sounds/combo.wav'),
+  unlock: require('../../assets/sounds/unlock.wav'),
+  laser: require('../../assets/sounds/laser.wav'),
+  boom: require('../../assets/sounds/boom.wav'),
+  zap: require('../../assets/sounds/zap.wav'),
+  boost: require('../../assets/sounds/boost.wav'),
+  coin: require('../../assets/sounds/coin.wav'),
+  versus: require('../../assets/sounds/versus.wav'),
 };
 
 const cache: Partial<Record<SoundId, AudioPlayer>> = {};

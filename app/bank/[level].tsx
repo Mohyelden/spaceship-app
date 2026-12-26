@@ -6,9 +6,10 @@ import { Phase1Game } from '@/src/components/game/Phase1Game';
 import { Phase2Game } from '@/src/components/game/Phase2Game';
 import { Button } from '@/src/components/ui/Button';
 import { Feedback } from '@/src/components/ui/Feedback';
+import { Gloss } from '@/src/components/ui/Gloss';
+import { Icon } from '@/src/components/ui/Icon';
 import { Screen } from '@/src/components/ui/Screen';
 import { TopBar } from '@/src/components/ui/TopBar';
-import { useRequireLogin } from '@/src/components/useGuard';
 import {
   LEVEL1_BANK,
   LEVEL2_BANK,
@@ -66,7 +67,6 @@ function randomFor(level: LevelId, kind?: Item['kind']): Item {
 const label = (it: Item) => `${it.p.dividend} ÷ ${it.p.divisor}`;
 
 export default function Bank() {
-  const ok = useRequireLogin();
   const router = useRouter();
   const student = useStudent();
   const addXp = useGameStore((s) => s.addXp);
@@ -81,7 +81,7 @@ export default function Bank() {
     if (locked) router.replace('/map');
   }, [locked, router]);
 
-  if (!ok || !student || locked) return null;
+  if (!student || locked) return null;
 
   const start = (item: Item) => {
     setRound((r) => r + 1);
@@ -150,12 +150,18 @@ export default function Bank() {
   return (
     <Screen
       scroll
-      header={<TopBar title={LEVEL_TITLES[level]} subtitle="تدريب حر لا يؤثر على نجومك" onBack={() => router.replace('/map')} backIcon="🏠" backLabel="العودة للخريطة" />}
+      header={<TopBar title={LEVEL_TITLES[level]} subtitle="تدريب حر لا يؤثر على نجومك" onBack={() => router.replace('/map')} backIcon="home" backLabel="العودة للخريطة" />}
       footer={<Button title="مسألة جديدة" icon="🎲" onPress={() => start(randomFor(level))} />}
     >
       <View style={styles.stats}>
-        <Text style={styles.stat}>⚡ {student.xp} XP</Text>
-        <Text style={styles.stat}>{student.badges.includes(BADGE) ? '🏅 حصلت على الوسام الذهبي' : `🏅 الوسام الذهبي عند 100 XP`}</Text>
+        <View style={styles.stat}>
+          <Icon name="bolt" size={24} />
+          <Text style={styles.statText}>{`${student.xp} XP`}</Text>
+        </View>
+        <View style={styles.stat}>
+          <Icon name="medal" size={26} />
+          <Text style={styles.statText}>{student.badges.includes(BADGE) ? 'حصلت على الوسام الذهبي' : 'الوسام الذهبي عند 100 XP'}</Text>
+        </View>
       </View>
       {toast ? (
         <View style={{ marginBottom: 10 }}>
@@ -168,17 +174,21 @@ export default function Bank() {
           <Pressable
             key={`${it.kind}-${label(it)}`}
             onPress={() => start(it)}
-            style={({ pressed }) => [styles.item, pressed && { transform: [{ scale: 0.97 }] }]}
+            style={styles.item}
             accessibilityRole="button"
             accessibilityLabel={`مسألة ${label(it)}`}
           >
+            {({ pressed }) => (
+              <Gloss tone="white" radius={24} depth={7} pressed={pressed} faceStyle={styles.itemFace}>
             <Text style={styles.itemKind}>
               {it.kind === 'cards' ? 'بطاقات المستطيل' : it.kind === 'area' ? 'نموذج المستطيل' : 'القسمة المطوّلة'}
             </Text>
             <Text style={styles.itemProblem}>{label(it)}</Text>
-            <Text style={[styles.diff, { color: i < 2 ? colors.mint : i < 4 ? colors.sun : colors.peach }]}>
+            <Text style={[styles.diff, { color: i < 2 ? colors.mintDeep : i < 4 ? '#B86E00' : '#C2410C' }]}>
               {DIFF[Math.min(i, DIFF.length - 1)]}
             </Text>
+              </Gloss>
+            )}
           </Pressable>
         ))}
       </View>
@@ -188,29 +198,13 @@ export default function Bank() {
 
 const styles = StyleSheet.create({
   stats: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginBottom: 12 },
-  stat: {
-    fontFamily: fonts.bold,
-    color: colors.white,
-    fontSize: 14,
-    backgroundColor: colors.glass,
-    borderRadius: radii.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    overflow: 'hidden',
-  },
+  stat: { flexDirection: 'row-reverse', alignItems: 'center', gap: 4, backgroundColor: 'rgba(17,23,72,0.85)', borderRadius: radii.pill, borderWidth: 2, borderColor: '#7383DA', paddingHorizontal: 12, paddingVertical: 3 },
+  statText: { fontFamily: fonts.bold, color: colors.white, fontSize: 16, lineHeight: 26 },
   section: { fontFamily: fonts.black, color: colors.white, fontSize: 18, textAlign: 'right', marginBottom: 8 },
   grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 10 },
-  item: {
-    width: '48%',
-    flexGrow: 1,
-    backgroundColor: colors.white,
-    borderRadius: radii.lg,
-    padding: 14,
-    alignItems: 'center',
-    borderBottomWidth: 5,
-    borderBottomColor: colors.paperLine,
-  },
-  itemKind: { fontFamily: fonts.bold, color: colors.inkSoft, fontSize: 12 },
-  itemProblem: { fontFamily: fonts.black, color: colors.ink, fontSize: 24, lineHeight: 36 },
-  diff: { fontFamily: fonts.black, fontSize: 13 },
+  item: { width: '47%', flexGrow: 1 },
+  itemFace: { paddingVertical: 8 },
+  itemKind: { fontFamily: fonts.bold, color: colors.inkSoft, fontSize: 15 },
+  itemProblem: { fontFamily: fonts.black, color: colors.ink, fontSize: 29, lineHeight: 41 },
+  diff: { fontFamily: fonts.black, fontSize: 16 },
 });

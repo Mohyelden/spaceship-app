@@ -6,20 +6,19 @@ import { Screen } from '@/src/components/ui/Screen';
 import { TopBar } from '@/src/components/ui/TopBar';
 import type { HintMode } from '@/src/config/env';
 import type { StatKey, StudentProgress } from '@/src/storage/progress';
-import { starsOf, useGameStore } from '@/src/store/gameStore';
+import { PLAYER, starsOf, useGameStore } from '@/src/store/gameStore';
 import { colors, radii } from '@/src/theme/colors';
 import { fonts } from '@/src/theme/typography';
 
 const STAT_NAMES: Record<StatKey, string> = { prep: 'التمهيدي', level1: 'الأول', level2: 'الثاني', bank: 'البنك' };
 
-/** Hidden teacher panel (long-press the logo on the login screen) */
+/** Hidden teacher panel (long-press «القائد البطل» on the map) */
 export default function Teacher() {
   const router = useRouter();
   const save = useGameStore((s) => s.save);
   const setHintMode = useGameStore((s) => s.setHintMode);
   const resetStudent = useGameStore((s) => s.resetStudent);
-  const deleteStudent = useGameStore((s) => s.deleteStudent);
-  const [confirm, setConfirm] = useState<{ code: string; action: 'reset' | 'delete' } | null>(null);
+  const [confirm, setConfirm] = useState<string | null>(null);
   const students = Object.values(save.students).sort((a, b) => b.lastLoginAt - a.lastLoginAt);
 
   const exportData = () => {
@@ -35,7 +34,7 @@ export default function Teacher() {
   };
 
   return (
-    <Screen scroll header={<TopBar title="لوحة المعلم" subtitle="إعدادات البحث ونتائج التلاميذ" onBack={() => (router.canGoBack() ? router.back() : router.replace('/login'))} />}>
+    <Screen scroll header={<TopBar title="لوحة المعلم" subtitle="إعدادات البحث ونتائج التلاميذ" onBack={() => (router.canGoBack() ? router.back() : router.replace('/map'))} />}>
       <View style={styles.card}>
         <Text style={styles.h}>نسخة الدعم (مجموعة البحث)</Text>
         <View style={styles.modes}>
@@ -48,7 +47,7 @@ export default function Teacher() {
               accessibilityState={{ checked: save.hintMode === m }}
             >
               <Text style={[styles.modeTitle, save.hintMode === m && { color: colors.white }]}>
-                {m === 'auto' ? 'التلميحات التلقائية' : 'التلميحات عند الطلب 💡'}
+                {m === 'auto' ? 'التلميحات التلقائية' : 'التلميحات عند الطلب'}
               </Text>
               <Text style={[styles.modeDesc, save.hintMode === m && { color: colors.white }]}>
                 {m === 'auto' ? 'تظهر التلميحات وحدها بعد الخطأ الثاني المتتالي' : 'زر المساعدة يُفعَّل بعد الخطأ الثاني المتتالي'}
@@ -68,12 +67,11 @@ export default function Teacher() {
           <StudentRow
             key={s.code}
             s={s}
-            confirming={confirm?.code === s.code ? confirm.action : null}
-            onAsk={(action) => setConfirm({ code: s.code, action })}
+            confirming={confirm === s.code}
+            onAsk={() => setConfirm(s.code)}
             onCancel={() => setConfirm(null)}
             onConfirm={async () => {
-              if (confirm?.action === 'reset') await resetStudent(s.code);
-              else await deleteStudent(s.code);
+              await resetStudent(s.code);
               setConfirm(null);
             }}
           />
@@ -91,36 +89,35 @@ function StudentRow({
   onConfirm,
 }: {
   s: StudentProgress;
-  confirming: 'reset' | 'delete' | null;
-  onAsk: (a: 'reset' | 'delete') => void;
+  confirming: boolean;
+  onAsk: () => void;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
   return (
     <View style={styles.student}>
       <View style={styles.rowBetween}>
-        <Text style={styles.code}>{s.code}</Text>
+        <Text style={styles.code}>{s.code === PLAYER ? 'اللاعب' : s.code}</Text>
         <Text style={styles.meta}>
-          {'★'.repeat(starsOf(s)) || '—'} · {s.xp} XP · {s.logins} دخول
+          {starsOf(s)} نجوم · {s.xp} XP · {s.logins} مرة لعب
         </Text>
       </View>
       <View style={styles.table}>
         {(Object.keys(s.stats) as StatKey[]).map((k) => (
           <Text key={k} style={styles.tableRow}>
-            {STAT_NAMES[k]}: ✅ {s.stats[k].correct} · ❌ {s.stats[k].errors} · 💡 {s.stats[k].hintsShown} · 👆 {s.stats[k].helpPresses} · 📖 {s.stats[k].solutionsShown}
+            {STAT_NAMES[k]}: صح {s.stats[k].correct} · خطأ {s.stats[k].errors} · تلميحات {s.stats[k].hintsShown} · طلب مساعدة {s.stats[k].helpPresses} · حلول {s.stats[k].solutionsShown}
           </Text>
         ))}
       </View>
       {confirming ? (
         <View style={styles.actions}>
-          <Text style={styles.warn}>{confirming === 'reset' ? 'تصفير تقدم هذا التلميذ؟' : 'حذف هذا التلميذ نهائيًا؟'}</Text>
+          <Text style={styles.warn}>تصفير تقدم هذا التلميذ والبدء من جديد؟</Text>
           <Button title="نعم" size="sm" variant="danger" onPress={onConfirm} />
           <Button title="إلغاء" size="sm" variant="light" onPress={onCancel} />
         </View>
       ) : (
         <View style={styles.actions}>
-          <Button title="تصفير التقدم" size="sm" variant="light" onPress={() => onAsk('reset')} />
-          <Button title="حذف" size="sm" variant="danger" onPress={() => onAsk('delete')} />
+          <Button title="تصفير التقدم" size="sm" variant="light" onPress={onAsk} />
         </View>
       )}
     </View>

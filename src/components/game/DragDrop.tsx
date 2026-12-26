@@ -2,6 +2,9 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 
 import { Animated, PanResponder, Platform, Pressable, ViewStyle } from 'react-native';
 
+import { buzz } from '@/src/fx/haptics';
+import { playSound } from '@/src/sound/sounds';
+
 /**
  * Tiny drag & drop system built on PanResponder (works on Android, iOS and web).
  * Kids can also TAP a card then TAP a place — same result as dragging.
@@ -17,7 +20,7 @@ type Ctx<T> = {
   hovered: string | null;
   register: (id: string, entry: ZoneEntry) => void;
   unregister: (id: string) => void;
-  beginDrag: () => Promise<void>;
+  beginDrag: (item: T) => Promise<void>;
   moveDrag: (x: number, y: number) => void;
   endDrag: (item: T, x: number, y: number) => void;
   zonePressed: (id: string) => void;
@@ -46,7 +49,8 @@ export function DndProvider<T>({
 }: {
   children: ReactNode;
   onDrop: (item: T, zoneId: string) => void;
-  onDragChange?: (dragging: boolean) => void;
+  /** `item` is the card in the air (null when dropped) */
+  onDragChange?: (dragging: boolean, item: T | null) => void;
   /** when set, simply tapping a card drops it on this zone */
   autoTarget?: string | null;
 }) {
@@ -56,6 +60,8 @@ export function DndProvider<T>({
   const [hovered, setHovered] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const onDropRef = useRef(onDrop);
+  // on web a tap on a card also "clicks" the zone around it: ignore that echo
+  const cardTapAt = useRef(0);
   useEffect(() => {
     onDropRef.current = onDrop;
   }, [onDrop]);
@@ -76,9 +82,11 @@ export function DndProvider<T>({
       dragging,
       register: (id, entry) => zones.current.set(id, entry),
       unregister: (id) => zones.current.delete(id),
-      beginDrag: async () => {
+      beginDrag: async (item) => {
+        playSound('pick');
+        buzz.tap();
         setDragging(true);
-        onDragChange?.(true);
+        onDragChange?.(true, item);
         rects.current.clear();
         const entries = [...zones.current.entries()].filter(([, z]) => !z.disabled);
         const measured = await Promise.all(entries.map(([, z]) => measure(z.ref)));
@@ -95,11 +103,13 @@ export function DndProvider<T>({
         const id = hit(x, y);
         setHovered(null);
         setDragging(false);
-        onDragChange?.(false);
+        onDragChange?.(false, null);
         setSelected(null);
+        playSound('drop');
         if (id) onDropRef.current(item, id);
       },
       tapItem: (item) => {
+        cardTapAt.current = Date.now();
         if (autoTarget) {
           setSelected(null);
           onDropRef.current(item, autoTarget);
@@ -108,7 +118,7 @@ export function DndProvider<T>({
         setSelected((cur) => (cur === item ? null : item));
       },
       zonePressed: (id) => {
-        if (selected === null) return;
+        if (selected === null || Date.now() - cardTapAt.current < 60) return;
         const item = selected;
         setSelected(null);
         onDropRef.current(item, id);
@@ -169,7 +179,7 @@ export function Draggable<T>({
           if (!moved.current && Math.abs(g.dx) + Math.abs(g.dy) > 8) {
             moved.current = true;
             setLifted(true);
-            ctxRef.current.beginDrag();
+            ctxRef.current.beginDrag(itemRef.current);
           }
           if (moved.current) {
             pos.setValue({ x: g.dx, y: g.dy });
@@ -221,11 +231,14 @@ export function DropZone({
   children,
   style,
   disabled,
+  holdsCards,
 }: {
   id: string;
   children: (state: { hovered: boolean; armed: boolean }) => ReactNode;
   style?: ViewStyle | ViewStyle[];
   disabled?: boolean;
+  /** the zone contains draggable cards, so it must not itself be announced as a button */
+  holdsCards?: boolean;
 }) {
   const ctx = useDnd<unknown>();
   const ref = useRef<HostRef>(null);
@@ -244,7 +257,7 @@ export function DropZone({
       onPress={onPress}
       disabled={disabled}
       style={style as any}
-      accessibilityRole="button"
+      accessibilityRole={holdsCards ? undefined : 'button'}
     >
       {children({ hovered: ctx.hovered === id, armed: ctx.selected !== null && !disabled })}
     </Pressable>

@@ -1,54 +1,42 @@
 import { useEffect, useState } from 'react';
-
 import { Animated, StyleSheet, Text, View } from 'react-native';
-import { colors, radii } from '@/src/theme/colors';
 import { fonts } from '@/src/theme/typography';
+import { EnergyBar } from './GameHud';
+import { Icon } from './Icon';
+import { PopIn } from './Art';
 
-/** 3 stars + progress bar (each level = one third) */
+/** 3 stars + ship repair bar (each level = one third) */
 export function StarsProgress({ stars, compact }: { stars: number; compact?: boolean }) {
-  const fill = useState(() => new Animated.Value(0))[0];
-  useEffect(() => {
-    Animated.timing(fill, { toValue: stars / 3, duration: 900, useNativeDriver: false }).start();
-  }, [stars, fill]);
-
+  const pct = Math.round((stars / 3) * 100);
   return (
-    <View style={[styles.wrap, compact && { gap: 4 }]}>
+    <View style={styles.wrap}>
       <View style={styles.stars}>
         {[0, 1, 2].map((i) => (
-          <Text key={i} style={[styles.star, compact && { fontSize: 20 }, i >= stars && styles.starOff]}>
-            ★
-          </Text>
+          <PopIn key={i} delay={i * 140}>
+            <Icon name={i < stars ? 'star' : 'starOff'} size={compact ? 34 : 50} />
+          </PopIn>
         ))}
       </View>
-      <View style={styles.track} accessibilityLabel={`التقدم ${Math.round((stars / 3) * 100)}٪`}>
-        <Animated.View
-          style={[
-            styles.fill,
-            { width: fill.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) },
-          ]}
-        />
-        <View style={[styles.tick, { left: '33.33%' }]} />
-        <View style={[styles.tick, { left: '66.66%' }]} />
-      </View>
-      {!compact ? <Text style={styles.caption}>{Math.round((stars / 3) * 100)}٪ من إصلاح السفينة</Text> : null}
+      <EnergyBar value={stars / 3} label={`التقدم ${pct}٪`} />
+      {!compact ? <Text style={styles.caption}>{pct}٪ من إصلاح السفينة</Text> : null}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: { alignItems: 'center', gap: 6, width: '100%' },
-  stars: { flexDirection: 'row', gap: 6 },
-  star: { fontSize: 28, color: colors.sun, textShadowColor: 'rgba(255,200,61,0.6)', textShadowRadius: 8 },
-  starOff: { color: 'rgba(255,255,255,0.22)', textShadowRadius: 0 },
-  track: {
-    width: '100%',
-    height: 14,
-    borderRadius: radii.pill,
-    backgroundColor: 'rgba(255,255,255,0.14)',
-    overflow: 'hidden',
+/** number that counts up */
+export function CountUp({ to, style }: { to: number; style?: object }) {
+  const v = useState(() => new Animated.Value(0))[0];
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    const id = v.addListener(({ value }) => setN(Math.round(value)));
+    Animated.timing(v, { toValue: to, duration: 1000, delay: 500, useNativeDriver: false }).start();
+    return () => v.removeListener(id);
+  }, [v, to]);
+  return <Text style={style}>{n}</Text>;
+}
 
-  },
-  fill: { height: '100%', backgroundColor: colors.mint, borderRadius: radii.pill },
-  tick: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: 'rgba(15,11,46,0.45)' },
-  caption: { fontFamily: fonts.bold, color: colors.onDarkSoft, fontSize: 13 },
+const styles = StyleSheet.create({
+  wrap: { alignItems: 'center', gap: 4, width: '100%' },
+  stars: { flexDirection: 'row-reverse', gap: 8 },
+  caption: { fontFamily: fonts.bold, color: '#CFE0FF', fontSize: 15 },
 });

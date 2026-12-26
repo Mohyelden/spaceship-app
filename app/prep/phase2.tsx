@@ -1,7 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { Phase2Game } from '@/src/components/game/Phase2Game';
-import { useRequireLogin } from '@/src/components/useGuard';
 import { PHASE2_EXTRA, PHASE2_MAIN, PHASE2_REINFORCE, randomArea } from '@/src/data/problems/prep';
 import { useGameStore } from '@/src/store/gameStore';
 
@@ -12,7 +11,6 @@ import { useGameStore } from '@/src/store/gameStore';
  *  stage 2+: new problem when the solution had to be shown
  */
 export default function PrepPhase2() {
-  const ok = useRequireLogin();
   const router = useRouter();
   const completeLevel = useGameStore((s) => s.completeLevel);
   const { stage } = useLocalSearchParams<{ stage?: string }>();
@@ -21,7 +19,6 @@ export default function PrepPhase2() {
     () => (n === 0 ? PHASE2_MAIN() : n === 1 ? PHASE2_REINFORCE() : (PHASE2_EXTRA[n - 2] ?? randomArea)()),
     [n]
   );
-  if (!ok) return null;
 
   const go = (s: number) => router.replace({ pathname: '/prep/phase2', params: { stage: String(s) } });
 

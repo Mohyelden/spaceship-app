@@ -1,8 +1,8 @@
-import { ReactNode, useEffect, useRef } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MAX_WIDTH } from '@/src/theme/colors';
-import { SpaceBackground } from './SpaceBackground';
+import { SpaceBackground, type Backdrop } from './SpaceBackground';
 
 type Props = {
   children: ReactNode;
@@ -14,8 +14,10 @@ type Props = {
   header?: ReactNode;
   footer?: ReactNode;
   center?: boolean;
-  /** when this value changes the scroll view scrolls to the bottom */
-  autoScrollKey?: string;
+  /** y (inside the content) that must stay visible: the page scrolls just enough to show it */
+  keepVisible?: number;
+  /** which world is behind the screen */
+  bg?: Backdrop;
 };
 
 /**
@@ -31,19 +33,21 @@ export function Screen({
   header,
   footer,
   center,
-  autoScrollKey,
+  keepVisible,
+  bg,
 }: Props) {
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<any>(null); // ScrollView instance (scrollToEnd)
+  const [viewH, setViewH] = useState(0);
   useEffect(() => {
-    if (autoScrollKey === undefined) return;
-    const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
+    if (keepVisible === undefined || !viewH) return;
+    const t = setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, keepVisible - viewH), animated: true }), 60);
     return () => clearTimeout(t);
-  }, [autoScrollKey]);
+  }, [keepVisible, viewH]);
   const column: ViewStyle = { width: '100%', maxWidth, alignSelf: 'center' };
 
   return (
-    <SpaceBackground>
+    <SpaceBackground kind={bg}>
       <View
         style={[
           styles.fill,
@@ -54,6 +58,7 @@ export function Screen({
         {scroll ? (
           <ScrollView
             ref={scrollRef}
+            onLayout={(e) => setViewH(e.nativeEvent.layout.height)}
             style={styles.fill}
             scrollEnabled={scrollEnabled}
             keyboardShouldPersistTaps="handled"
@@ -76,7 +81,7 @@ export function Screen({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  pad: { paddingHorizontal: 16 },
+  pad: { paddingHorizontal: 14 },
   scrollContent: { flexGrow: 1, paddingBottom: 12 },
   center: { justifyContent: 'center' },
   footer: { paddingTop: 8 },

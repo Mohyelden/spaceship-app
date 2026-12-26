@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { feedbackFor } from '@/src/hints/hintEngine';
+import { feedbackFor, type StepHints } from '@/src/hints/hintEngine';
 import { useStepHints } from '@/src/hints/useStepHints';
-import { SCREENS, STEP_INFO, type CabinStep, type DivisionProblem } from '@/src/data/problems/division';
+import { SCREENS, type CabinStep, type DivisionProblem } from '@/src/data/problems/division';
 import { playSound } from '@/src/sound/sounds';
 import type { StatKey } from '@/src/storage/progress';
 import { colors, groupColors, radii } from '@/src/theme/colors';
@@ -10,10 +10,14 @@ import { fonts } from '@/src/theme/typography';
 import { Confetti } from '../Celebration';
 import { Button } from '../ui/Button';
 import { Feedback, type Tone } from '../ui/Feedback';
+import { Panel } from '../ui/Gloss';
+import { BattleHud } from '@/src/battle/BattleHud';
+import { foeOf } from '@/src/battle/foes';
 import { HelpButton } from '../ui/HelpButton';
 import { Screen } from '../ui/Screen';
-import { TopBar } from '../ui/TopBar';
-import { ArrowHead, Bars, CurvedLink } from './Bars';
+import Svg from 'react-native-svg';
+import { ArrowHead, Bars, BlockArrow } from './Bars';
+import { Cabin, type CabinScreen } from './Cabin';
 import { NumberPad } from './NumberPad';
 
 type Pos = { c: number; s: CabinStep };
@@ -74,7 +78,9 @@ export function CabinGame({
   successButton = 'استلم نجمتك ⭐',
   retryButton = 'كرر المغامرة بمسألة جديدة',
 }: Props) {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const short = height < 720;
+  const [boardEnd, setBoardEnd] = useState(0);
   const wide = width >= 820;
   const { hints, mode, wrong, correct, help, helpOn } = useStepHints(stat);
   const [pos, setPos] = useState<Pos | null>({ c: 0, s: 'start' });
@@ -88,6 +94,8 @@ export function CabinGame({
   });
 
   const finished = pos === null && !solved;
+  const plan = problem.cycles.flatMap((_, c) => stepsFor(problem, c).map((s) => `${c}-${s}`));
+  const progress = pos ? plan.indexOf(`${pos.c}-${pos.s}`) / plan.length : finished ? 1 : 0;
   const p = problem;
 
   function advance(from: Pos) {
@@ -97,6 +105,9 @@ export function CabinGame({
     if (from.c + 1 < p.cycles.length) return { c: from.c + 1, s: 'divide' } as Pos;
     return null;
   }
+
+  // the "where do we start" hint is a colour sequence on the digits, not a narrowed keypad
+  const hintText = (h: StepHints) => (pos?.s === 'start' && h.shown === 2 && !h.solved ? 'انظر إلى الألوان ثم حاول' : feedbackFor(h, mode));
 
   function submit() {
     if (!pos || solved) return;
@@ -119,60 +130,77 @@ export function CabinGame({
       setMsg({ text: 'لا بأس يا بطل! هذا هو الحل كاملًا 👀 شاهده جيدًا ثم كرر المغامرة بمسألة جديدة', tone: 'error' });
       return;
     }
-    setMsg({ text: feedbackFor(h, mode), tone: h.shown > 0 ? 'hint' : 'error' });
+    setMsg({ text: hintText(h), tone: h.shown > 0 ? 'hint' : 'error' });
   }
 
   const level = pos ? hints.shown : 0;
   const screenIdx = pos ? (pos.s === 'start' ? 0 : SCREENS.indexOf(pos.s as never)) : -1;
 
   const board = (
-    <View style={styles.boardCard}>
+    <Cabin screens={screenStates(p, pos, screenIdx, finished)} tight={short && !wide} onBoard={setBoardEnd}>
       <LongDivision problem={p} pos={pos} solved={solved} hintLevel={level} twoDigit={twoDigit} input={input} />
-    </View>
+    </Cabin>
   );
 
   const question = pos ? (
-    <View style={styles.qCard}>
+    <Panel light bodyStyle={styles.qCard}>
       <Text style={styles.qText}>{questionText(p, pos, twoDigit)}</Text>
       <View style={styles.answerBox}>
         <Text style={[styles.answerText, !input && { color: colors.inkMuted }]}>{input || '؟'}</Text>
       </View>
-    </View>
+    </Panel>
   ) : null;
 
   const hintPanel =
-    pos && level > 0 && pos.s !== 'bringDown' && pos.s !== 'start' ? <HintPanel problem={p} pos={pos} level={level} width={Math.min(width, wide ? 520 : 560) - 64} /> : null;
+    pos && level > 0 && hasPanel(pos, level) ? <HintPanel problem={p} pos={pos} level={level} width={Math.min(width, wide ? 520 : 560) - 64} /> : null;
 
-  const pad = pos ? <NumberPad value={input} onChange={setInput} onSubmit={submit} maxLength={4} /> : null;
+  // hint 2: only 3 keys stay lit (the answer's digits + near ones)
+  const litKeys = pos && level >= 2 && pos.s !== 'start' ? narrowKeys(expected(p, pos)) : null;
+  const pad = pos ? <NumberPad value={input} onChange={setInput} onSubmit={submit} maxLength={4} lit={litKeys} compact={short && !wide} /> : null;
+
+  const ending = (
+    <>
+      {finished ? (
+        <View style={{ marginTop: 14, gap: 10 }}>
+          <Text style={styles.fixed}>تم تصفير المسألة وإصلاح المحرك!</Text>
+          <Button title={successButton} variant="success" onPress={onSuccess} />
+        </View>
+      ) : null}
+      {solved ? <Button title={retryButton} icon="🔁" onPress={onRetry} style={{ marginTop: 14 }} /> : null}
+    </>
+  );
 
   return (
     <Screen
+      bg="engine"
       scroll
-      autoScrollKey={wide ? undefined : `${pos?.c}-${pos?.s}-${level}-${solved}`}
+      keepVisible={wide || !pos ? undefined : boardEnd + 8}
       maxWidth={wide ? 1000 : 560}
       footer={
         !wide && pos ? (
-          <View style={{ gap: 8 }}>
+          <View style={{ gap: short ? 5 : 7 }}>
+            {/* always on screen: the picture hint takes the place of the speech bubble */}
+            {hintPanel ?? <Feedback message={msg.text} tone={msg.tone} compact={short} />}
             {question}
             {pad}
           </View>
         ) : undefined
       }
       header={
-        <TopBar
-          title={title}
-          subtitle={subtitle}
-          onBack={onBack}
-          left={mode === 'on_demand' ? <HelpButton enabled={helpOn} onPress={() => setMsg({ text: feedbackFor(help(), mode), tone: 'hint' })} /> : null}
-        />
+        <BattleHud
+            title={title}
+            onBack={onBack}
+            foe={foeOf(stat)}
+            hp={solved ? 1 : 1 - progress * (stat === 'level1' ? 0.8 : 1)}
+            intro={true}
+            left={mode === 'on_demand' ? <HelpButton enabled={helpOn} onPress={() => setMsg({ text: hintText(help()), tone: 'hint' })} /> : null}
+          />
       }
     >
       {finished ? <Confetti /> : null}
-      <Monitors active={screenIdx} pos={pos} problem={p} allGreen={finished} />
-
       {wide ? (
         <View style={styles.wideRow}>
-          <View style={{ flex: 1, gap: 12 }}>
+          <View style={{ flex: 1, gap: 12, borderRadius: radii.lg, overflow: 'hidden' }}>
             {board}
             {hintPanel}
           </View>
@@ -180,25 +208,35 @@ export function CabinGame({
             <Feedback message={msg.text} tone={msg.tone} />
             {question}
             {pad}
+            {ending}
           </View>
         </View>
       ) : (
         <View style={{ gap: 12 }}>
-          {board}
-          <Feedback message={msg.text} tone={msg.tone} />
-          {hintPanel}
+          {/* full-bleed: the cabin fills the phone from edge to edge */}
+          <View style={{ marginHorizontal: -14 }}>{board}</View>
+          {pos ? null : <Feedback message={msg.text} tone={msg.tone} />}
         </View>
       )}
 
-      {finished ? (
-        <View style={{ marginTop: 14, gap: 10 }}>
-          <Text style={styles.fixed}>🛠️ تم تصفير المسألة وإصلاح المحرك!</Text>
-          <Button title={successButton} variant="success" onPress={onSuccess} />
-        </View>
-      ) : null}
-      {solved ? <Button title={retryButton} icon="🔁" onPress={onRetry} style={{ marginTop: 14 }} /> : null}
+      {wide ? null : ending}
     </Screen>
   );
+}
+
+/** The start and bring-down hints, and the × arrow of the first cycle, are drawn on the problem itself */
+const hasPanel = (pos: Pos, level: number) =>
+  pos.s === 'divide' || pos.s === 'subtract' || (pos.s === 'multiply' && (pos.c > 0 || level >= 2));
+
+function narrowKeys(answer: number): Set<string> {
+  const keys = new Set(String(answer).split(''));
+  const base = Number(String(answer).slice(-1));
+  for (const step of [1, -1, 2, -2, 3, -3, 4, -4]) {
+    if (keys.size >= 3) break;
+    const d = base + step;
+    if (d >= 0 && d <= 9) keys.add(String(d));
+  }
+  return keys;
 }
 
 /* ---------------- texts ---------------- */
@@ -208,16 +246,18 @@ function questionText(p: DivisionProblem, pos: Pos, twoDigit?: boolean) {
   switch (pos.s) {
     case 'start':
       return twoDigit
-        ? `من أين نبدأ القسمة؟ اكتب الرقم أو الرقمين الأولين من ${p.dividend} اللذين نقسمهما على ${p.divisor}`
-        : `من أين نبدأ القسمة؟ اكتب الرقم الذي نبدأ به من ${p.dividend}`;
+        ? 'حدد الرقم أو الرقمين للبدء!'
+        : 'من أين نبدأ القسمة؟';
     case 'divide':
-      return `اقسم: كم مرة يدخل ${p.divisor} في ${cy.working} دون أن يتجاوزه؟`;
+      return pos.c === 0 && !twoDigit
+        ? `العدد ${p.divisor} يدخل في العدد اللي بدأت بيه كام مرة من غير ما الناتج يتجاوز العدد؟`
+        : `كم مرة يدخل ${p.divisor} في ${cy.working}؟`;
     case 'multiply':
-      return `اضرب: ${cy.digit} × ${p.divisor} = ؟`;
+      return 'اضرب الرقم الذي وضعته في ناتج القسمة في المقسوم عليه!';
     case 'subtract':
-      return `اطرح: ${cy.working} − ${cy.product} = ؟`;
+      return 'اطرح لتعرف الباقي!';
     default:
-      return `نزّل: ما الرقم الذي ننزله بجوار الباقي ${cy.remainder}؟`;
+      return 'نزّل الرقم التالي بجوار الباقي!';
   }
 }
 
@@ -241,40 +281,27 @@ function successText(p: DivisionProblem, pos: Pos) {
 
 /* ---------------- 4 cabin screens ---------------- */
 
-function Monitors({ active, pos, problem, allGreen }: { active: number; pos: Pos | null; problem: DivisionProblem; allGreen: boolean }) {
-  return (
-    <View style={styles.monitors}>
-      {SCREENS.map((s, i) => {
-        const done = !allGreen && pos !== null && pos.s !== 'start' && i < active;
-        const isActive = i === active;
-        const na = s === 'bringDown' && pos !== null && problem.cycles[pos.c].bringIdx === null;
-        return (
-          <View
-            key={s}
-            style={[
-              styles.monitor,
-              done && styles.monitorDone,
-              isActive && styles.monitorActive,
-              allGreen && styles.monitorGreen,
-              na && { opacity: 0.4 },
-            ]}
-          >
-            <View style={[styles.monitorScreen, (done || isActive || allGreen) && styles.monitorScreenOn, allGreen && { backgroundColor: '#86EFAC' }]}>
-              <Text style={styles.monitorIcon}>{STEP_INFO[s].icon}</Text>
-            </View>
-            <Text style={[styles.monitorLabel, (isActive || allGreen) && { color: colors.white }]}>
-              {i + 1}. {STEP_INFO[s].label}
-            </Text>
-          </View>
-        );
-      })}
-    </View>
+/** Dark at first, each finished step stays lit with its result, all green only at remainder 0 */
+function screenStates(p: DivisionProblem, pos: Pos | null, active: number, allGreen: boolean): CabinScreen[] {
+  if (allGreen) return SCREENS.map(() => ({ state: 'green', lines: ['✓', '0'] }));
+  if (!pos) return SCREENS.map(() => ({ state: 'off' }));
+  const cy = p.cycles[pos.c];
+  const results = [
+    [`${cy.working} ÷ ${p.divisor}`, `= ${cy.digit}`],
+    [`${cy.digit} × ${p.divisor}`, `= ${cy.product}`],
+    [`${cy.working} − ${cy.product}`, `= ${cy.remainder}`],
+  ];
+  return SCREENS.map((_, i) =>
+    i === active ? { state: 'active', lines: ['؟'] } : i < active ? { state: 'done', lines: results[i] } : { state: 'off' }
   );
 }
 
 /* ---------------- Long division board ---------------- */
 
-type CellStyle = 'normal' | 'active' | 'q' | 'glow' | 'used' | 'link' | 'arrow' | 'arrowEnd';
+/** head-room above the problem for the × arrow */
+const LINK_H = 36;
+
+type CellStyle = 'normal' | 'prod' | 'active' | 'q' | 'glow' | 'used' | 'link' | 'arrow' | 'arrowEnd';
 
 function LongDivision({
   problem: p,
@@ -293,7 +320,7 @@ function LongDivision({
 }) {
   const { width } = useWindowDimensions();
   const n = p.digits.length;
-  const cw = Math.max(34, Math.min(50, Math.floor((Math.min(width, 520) - 150) / n)));
+  const cw = Math.max(34, Math.min(44, Math.floor((Math.min(width, 520) - 150) / n)));
   const [sweep, setSweep] = useState(0);
 
   const startHint = pos?.s === 'start' ? hintLevel : 0;
@@ -351,7 +378,7 @@ function LongDivision({
 
     const prod = blank();
     prod.sign = '−';
-    if (solved || passed(pos, k, 'multiply')) put(prod, cy.product, cy.endIdx);
+    if (solved || passed(pos, k, 'multiply')) put(prod, cy.product, cy.endIdx, 'prod');
     else if (pos && pos.c === k && pos.s === 'multiply') activeBox(prod, cy.endIdx, String(cy.product).length);
     else return;
 
@@ -411,7 +438,7 @@ function LongDivision({
       <View style={[styles.ldLeft, { width: 70 }]}>
         {opts.divisor ? (
           <View style={[styles.ldDivisor, linkDivisor && styles.ldDivisorLink]}>
-            <Text style={styles.ldDivisorText}>{p.divisor}</Text>
+            <Text style={[styles.ldDivisorText, linkDivisor && { color: colors.ink }]}>{p.divisor}</Text>
           </View>
         ) : r.sign ? (
           <Text style={styles.ldSign}>{r.sign}</Text>
@@ -423,7 +450,7 @@ function LongDivision({
             {r.styles[i] === 'arrow' || r.styles[i] === 'arrowEnd' ? (
               <View style={styles.dropArrow}>
                 <View style={styles.dropDash} />
-                {r.styles[i] === 'arrowEnd' ? <ArrowHead dir="down" color={colors.grape} size={10} /> : <View style={styles.dropDash} />}
+                {r.styles[i] === 'arrowEnd' ? <ArrowHead dir="down" color={colors.sun} size={9} /> : <View style={styles.dropDash} />}
               </View>
             ) : (
               <Text style={[styles.ldText, textStyle(r.styles[i])]}>{ch ?? ''}</Text>
@@ -434,20 +461,34 @@ function LongDivision({
     </View>
   );
 
+  // × arrow from the quotient digit down to the divisor (first cycle)
+  const link = pos?.s === 'multiply' && pos.c === 0 && hintLevel >= 1 ? 70 + p.cycles[0].endIdx * cw + cw / 2 : null;
+
   return (
-    <View style={styles.ld}>
+    <View style={[styles.ld, link !== null && { paddingTop: LINK_H }]}>
       {startArrow ? (
         <View style={styles.ldRow}>
           <View style={{ width: 70 }} />
           <View style={[styles.readArrow, { width: cw * arrowSpan }]}>
             <View style={styles.readArrowLine} />
-            <ArrowHead dir="right" color={colors.grape} size={12} />
+            <ArrowHead dir="right" color="#FF5A4F" size={11} />
           </View>
         </View>
       ) : null}
       {renderRow(q, 'q')}
       {renderRow(dividend, 'd', { divisor: true, bracket: true })}
       {work.map((r, i) => renderRow(r, `w${i}`))}
+      {link !== null ? (
+        <View style={styles.linkLayer} pointerEvents="none">
+          <Svg width={link + 20} height={LINK_H + 60}>
+            <BlockArrow
+              d={`M ${link} ${LINK_H + 2} C ${link} 6 41 6 41 ${LINK_H + 18}`}
+              tips={[{ x: 41, y: LINK_H + 36, dir: 'down' }]}
+              badge={{ x: (link + 41) / 2, y: 20, text: '×' }}
+            />
+          </Svg>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -472,10 +513,11 @@ function cellStyle(s: CellStyle | string) {
 }
 
 function textStyle(s: CellStyle | string) {
-  if (s === 'q') return { color: colors.peach };
-  if (s === 'arrow') return { color: colors.grape };
+  if (s === 'q') return { color: '#4ADE80' };
+  if (s === 'prod') return { color: colors.sun };
+  if (s === 'normal') return null;
   if (s.startsWith('sweep')) return { color: colors.white };
-  return null;
+  return { color: colors.ink }; // on a light highlight
 }
 
 /* ---------------- Hint visuals (rulers, arrows) ---------------- */
@@ -488,61 +530,50 @@ function HintPanel({ problem: p, pos, level, width }: { problem: DivisionProblem
   switch (pos.s) {
     case 'divide': {
       const W = cy.working;
-      const segs =
-        level >= 2
-          ? Array.from({ length: cy.digit }, (_, i) => ({
-              len: d,
-              color: cy.digit === 1 ? colors.mint : groupColors[i % groupColors.length],
-            }))
-          : undefined;
-      body = <Bars width={width} bars={[{ outline: W, segs, tickEvery: d, arrow: true, label: String(W) }]} />;
+      const exact = d < 10 && cy.remainder === 0 && cy.digit > 1 && pos.c > 0;
+      const paint = (i: number) => (level >= 2 ? (cy.digit === 1 ? colors.mint : groupColors[i % groupColors.length]) : '#FFFFFF');
+      const segs = Array.from({ length: cy.digit }, (_, i) => ({ len: d, color: paint(i) }));
+      // 25 ÷ 5 → five arrows of 5 side by side, then one arrow of 25 painted in fives
+      body =
+        exact && level === 1 ? (
+          <Bars width={width} bars={[{ separate: true, segs: segs.map((s) => ({ ...s, color: '#4F9BD9', label: String(d) })) }]} />
+        ) : (
+          <Bars width={width} bars={[{ outline: W, segs: level >= 2 ? segs : undefined, tickEvery: d, unit: W <= 30 ? 1 : undefined, arrow: true, label: String(W) }]} />
+        );
       break;
     }
     case 'multiply':
+      // repeated addition: equal arrows with + between them, then one arrow painted group by group
       body =
-        level === 1 ? (
-          <CurvedLink from={String(cy.digit)} to={String(d)} op="×" width={Math.min(width, 260)} />
+        level === 1 || cy.digit === 1 || pos.c === 0 ? (
+          <Bars width={width} bars={[{ separate: true, plus: true, segs: Array.from({ length: cy.digit }, () => ({ len: d, color: '#4F9BD9', label: String(d) })) }]} />
         ) : (
-          <Bars
-            width={width}
-            bars={[
-              {
-                separate: true,
-                segs: Array.from({ length: cy.digit }, (_, i) => ({ len: d, color: groupColors[i % groupColors.length], label: String(d) })),
-              },
-            ]}
-          />
+          <Bars width={width} bars={[{ arrow: true, tickEvery: d, segs: Array.from({ length: cy.digit }, (_, i) => ({ len: d, color: groupColors[i % groupColors.length] })) }]} />
         );
       break;
-    case 'subtract':
-      body =
-        level === 1 ? (
-          <Bars
-            width={width}
-            signs="−"
-            bars={[
-              { outline: cy.working, arrow: true, label: String(cy.working), segs: [{ len: cy.working, color: colors.seaSoft }] },
-              { outline: cy.product, arrow: true, label: String(cy.product), segs: [{ len: cy.product, color: colors.seaSoft }] },
-            ]}
-          />
-        ) : (
-          <Bars
-            width={width}
-            signs="−"
-            bars={[
-              {
-                label: String(cy.working),
-                arrow: true,
-                segs: [
-                  { len: cy.product, color: colors.mint },
-                  ...(cy.remainder > 0 ? [{ len: cy.remainder, color: colors.peach }] : []),
-                ],
-              },
-              { label: String(cy.product), arrow: true, segs: [{ len: cy.product, color: colors.mint }] },
-            ]}
-          />
-        );
+    case 'subtract': {
+      const unit = cy.working <= 30 ? 1 : 10;
+      const common = level >= 2 ? colors.mint : '#CFE8FB';
+      body = (
+        <Bars
+          width={width}
+          signs="−"
+          bars={[
+            {
+              label: String(cy.working),
+              arrow: true,
+              unit,
+              segs: [
+                { len: cy.product, color: common },
+                ...(cy.remainder > 0 ? [{ len: cy.remainder, color: level >= 2 ? colors.peach : common }] : []),
+              ],
+            },
+            { label: String(cy.product), arrow: true, unit, segs: [{ len: cy.product, color: common }] },
+          ]}
+        />
+      );
       break;
+    }
     default:
       return null;
   }
@@ -556,56 +587,29 @@ function HintPanel({ problem: p, pos, level, width }: { problem: DivisionProblem
 }
 
 const styles = StyleSheet.create({
-  monitors: { flexDirection: 'row-reverse', gap: 6, marginBottom: 12 },
-  monitor: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 4,
-    padding: 6,
-    borderRadius: radii.md,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.12)',
-  },
-  monitorDone: { borderColor: colors.sea, backgroundColor: 'rgba(56,189,248,0.15)' },
-  monitorActive: { borderColor: colors.sun, backgroundColor: 'rgba(255,200,61,0.18)' },
-  monitorGreen: { borderColor: colors.mint, backgroundColor: 'rgba(34,197,94,0.3)' },
-  monitorScreen: {
-    width: '100%',
-    height: 34,
-    borderRadius: 8,
-    backgroundColor: '#1A1640',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#2D2763',
-  },
-  monitorScreenOn: { backgroundColor: '#E0F4FE', borderColor: '#9CD8F5' },
-  monitorIcon: { fontSize: 18 },
-  monitorLabel: { fontFamily: fonts.black, fontSize: 13, color: colors.onDarkSoft },
   wideRow: { flexDirection: 'row', gap: 16, alignItems: 'flex-start' },
-  boardCard: { backgroundColor: colors.white, borderRadius: radii.xl, padding: 12, borderWidth: 3, borderColor: colors.paperLine, alignItems: 'center' },
-  ld: { paddingVertical: 4 },
+  ld: { paddingVertical: 2 },
   ldRow: { flexDirection: 'row', alignItems: 'center' },
   ldLeft: { alignItems: 'flex-end', paddingRight: 6 },
   ldCells: { flexDirection: 'row' },
-  ldBracket: { borderLeftWidth: 4, borderTopWidth: 4, borderColor: colors.ink, borderTopLeftRadius: 10, paddingLeft: 4 },
-  ldLine: { borderBottomWidth: 3, borderBottomColor: colors.ink },
-  ldCell: { height: 42, alignItems: 'center', justifyContent: 'center', marginVertical: 1 },
-  ldText: { fontFamily: fonts.black, fontSize: 26, color: colors.ink, lineHeight: 36 },
-  ldDivisor: { minWidth: 46, height: 42, borderRadius: 10, backgroundColor: colors.seaDeep, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  ldDivisorLink: { backgroundColor: colors.sunDeep },
-  ldDivisorText: { fontFamily: fonts.black, fontSize: 24, color: colors.white },
-  ldSign: { fontFamily: fonts.black, fontSize: 26, color: colors.coral },
+  ldBracket: { borderLeftWidth: 4, borderTopWidth: 4, borderColor: colors.white, borderTopLeftRadius: 8, paddingLeft: 4 },
+  ldLine: { borderBottomWidth: 3, borderBottomColor: colors.white },
+  ldCell: { height: 32, alignItems: 'center', justifyContent: 'center', marginVertical: 1 },
+  ldText: { fontFamily: fonts.black, fontSize: 23, color: colors.white, lineHeight: 32 },
+  ldDivisor: { minWidth: 46, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  ldDivisorLink: { backgroundColor: colors.sun },
+  ldDivisorText: { fontFamily: fonts.black, fontSize: 23, lineHeight: 32, color: colors.sun },
+  ldSign: { fontFamily: fonts.black, fontSize: 24, lineHeight: 32, color: colors.coral },
   readArrow: { flexDirection: 'row', alignItems: 'center', marginLeft: 8, height: 22 },
-  readArrowLine: { flex: 1, height: 5, backgroundColor: colors.grape, borderRadius: 3 },
+  readArrowLine: { flex: 1, height: 5, backgroundColor: '#FF5A4F', borderRadius: 3 },
+  linkLayer: { position: 'absolute', left: 0, top: 0 },
   dropArrow: { alignItems: 'center', justifyContent: 'center', height: '100%', gap: 3 },
-  dropDash: { width: 4, height: 10, borderRadius: 2, backgroundColor: colors.grape },
-  qCard: { backgroundColor: colors.white, borderRadius: radii.lg, padding: 10, gap: 10, alignItems: 'center', flexDirection: 'row-reverse' },
-  qText: { flex: 1, fontFamily: fonts.black, fontSize: 16, lineHeight: 26, color: colors.ink, textAlign: 'right', writingDirection: 'rtl' },
+  dropDash: { width: 4, height: 8, borderRadius: 2, backgroundColor: colors.sun },
+  qCard: { paddingHorizontal: 12, paddingVertical: 5, gap: 10, alignItems: 'center', flexDirection: 'row-reverse' },
+  qText: { flex: 1, fontFamily: fonts.black, fontSize: 18, lineHeight: 26, color: colors.ink, textAlign: 'right', writingDirection: 'rtl' },
   answerBox: {
-    minWidth: 86,
-    height: 54,
+    minWidth: 82,
+    height: 50,
     borderRadius: radii.md,
     borderWidth: 3,
     borderColor: colors.grape,
@@ -614,7 +618,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 16,
   },
-  answerText: { fontFamily: fonts.black, fontSize: 30, color: colors.ink, lineHeight: 42 },
-  hintCard: { backgroundColor: colors.sunSoft, borderRadius: radii.lg, borderWidth: 2, borderColor: colors.sun, padding: 12, gap: 8 },
-  fixed: { fontFamily: fonts.black, color: colors.mint, fontSize: 20, textAlign: 'center' },
+  answerText: { fontFamily: fonts.black, fontSize: 32, color: '#4A18C4', lineHeight: 46 },
+  hintCard: { backgroundColor: '#FFFBE6', borderRadius: radii.lg, borderWidth: 4, borderColor: colors.sun, padding: 12, gap: 8 },
+  fixed: { fontFamily: fonts.black, color: '#B9FFC4', fontSize: 23, lineHeight: 34, textAlign: 'center' },
 });

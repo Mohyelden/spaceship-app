@@ -1,19 +1,24 @@
-import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Svg from 'react-native-svg';
 import { feedbackFor } from '@/src/hints/hintEngine';
 import { useStepHints } from '@/src/hints/useStepHints';
 import { PLACE_NAMES, type AreaProblem, type AreaSlot, type Col, type Row } from '@/src/data/problems/prep';
 import { playSound } from '@/src/sound/sounds';
+import { useFx } from '@/src/fx/fxStore';
+import { useGameStore } from '@/src/store/gameStore';
 import type { StatKey } from '@/src/storage/progress';
 import { colors, radii } from '@/src/theme/colors';
 import { fonts } from '@/src/theme/typography';
 import { Button } from '../ui/Button';
 import { Feedback, type Tone } from '../ui/Feedback';
+import { Gloss, Panel } from '../ui/Gloss';
+import { BattleHud } from '@/src/battle/BattleHud';
+import { foeOf } from '@/src/battle/foes';
 import { HelpButton } from '../ui/HelpButton';
 import { Screen } from '../ui/Screen';
-import { TopBar } from '../ui/TopBar';
-import { ArrowHead, CurvedLink, CurvedPointer } from './Bars';
+import { Title3D } from '../ui/Title3D';
+import { BlockArrow } from './Bars';
 import { DndProvider, Draggable, DropZone } from './DragDrop';
 
 const key = (row: Row, col: Col) => `${row}-${col}`;
@@ -41,17 +46,24 @@ export function Phase2Game({ problem, stat, title, subtitle, withChoice, onBack,
   const { width } = useWindowDimensions();
   const wide = width >= 760;
   const { hints, mode, wrong, correct, help, helpOn } = useStepHints(stat);
+  const reward = useGameStore((s) => s.reward);
   const [step, setStep] = useState(0);
+  const { width: winW, height: winH } = useWindowDimensions();
+  const short = winH < 720;
+  const [finalHit, setFinalHit] = useState(false);
   const [solved, setSolved] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [msg, setMsg] = useState<{ text: string; tone: Tone }>({
     text: 'اسحب الرقم المناسب إلى الخانة المضيئة ✨ (أو اضغط الرقم مباشرة)',
     tone: 'info',
   });
-  const [choice, setChoice] = useState<{ wrong: number[]; done: boolean }>({ wrong: [], done: false });
+  const [choice, setChoice] = useState<{ wrong: number[]; done: boolean; failed?: boolean }>({ wrong: [], done: false });
 
   const slots = problem.slots;
   const finished = step >= slots.length;
+  // main problem 55% → 25%, the reinforcement one (with the question) 25% → 0, free training 100% → 0
+  const part = step / slots.length;
+  const battleHp = solved ? (stat === 'bank' ? 1 : 0.55) : stat === 'bank' ? 1 - part : withChoice ? (finalHit ? 0 : 0.25 - part * 0.2) : 0.55 - part * 0.3;
   const active: AreaSlot | null = finished || solved ? null : slots[step];
   const filled = useMemo(() => {
     const m = new Map<string, number>();
@@ -88,7 +100,7 @@ export function Phase2Game({ problem, stat, title, subtitle, withChoice, onBack,
           tone: 'success',
         });
       } else {
-        setMsg({ text: praise(next), tone: 'success' });
+        setMsg({ text: praise(next, slots[next].row), tone: 'success' });
       }
       return;
     }
@@ -106,7 +118,7 @@ export function Phase2Game({ problem, stat, title, subtitle, withChoice, onBack,
   const linkCells = hint1 ? linkedCells(hint1) : [];
 
   const board = (
-    <View style={styles.boardCard}>
+    <Panel light bodyStyle={styles.boardCard}>
       <AreaBoard
         problem={problem}
         filled={filled}
@@ -118,13 +130,13 @@ export function Phase2Game({ problem, stat, title, subtitle, withChoice, onBack,
         divisorGlow={hint1?.row === 'product'}
         sumHint={choice.wrong.length >= 1 && !choice.done}
       />
-    </View>
+    </Panel>
   );
 
   const palette =
     !finished && !solved ? (
-      <View style={[styles.palette, wide && styles.paletteWide]}>
-        <Text style={styles.paletteTitle}>لوحة الأرقام</Text>
+      <Panel style={wide ? undefined : { marginTop: short ? 5 : 10 }} bodyStyle={[styles.palette, short && { paddingBottom: 6 }]}>
+        {short ? <View style={{ height: 6 }} /> : <Text style={styles.paletteTitle}>لوحة الأرقام</Text>}
         <View style={styles.tiles}>
           {problem.tiles.map((t) => {
             const dim = narrowed ? !narrowed.has(t) : false;
@@ -132,35 +144,41 @@ export function Phase2Game({ problem, stat, title, subtitle, withChoice, onBack,
             return (
               <Draggable key={t} item={t} disabled={dim} style={styles.tileWrap}>
                 {({ dragging: lifted }) => (
-                  <View style={[styles.tile, lit && styles.tileLit, dim && styles.tileDim, lifted && styles.tileLifted]}>
+                  <Gloss tone={lit ? 'mint' : 'sun'} radius={16} depth={5} style={[dim && styles.tileDim, lifted && styles.tileLifted]} faceStyle={[styles.tile, winW < 350 && { width: 58 }, short && { height: 38 }]}>
                     <Text style={styles.tileText}>{t}</Text>
-                  </View>
+                  </Gloss>
                 )}
               </Draggable>
             );
           })}
         </View>
-      </View>
+      </Panel>
     ) : null;
 
   return (
     <DndProvider<number> onDrop={onDrop} onDragChange={setDragging} autoTarget={active ? key(active.row, active.col) : null}>
       <Screen
         scroll
+        bg="engine"
         scrollEnabled={!dragging}
         maxWidth={wide ? 980 : 560}
         header={
-          <TopBar
+          <BattleHud
             title={title}
-            subtitle={subtitle}
             onBack={onBack}
+            foe={foeOf(stat)}
+            hp={battleHp}
+            intro={stat === 'bank'}
             left={mode === 'on_demand' ? <HelpButton enabled={helpOn} onPress={() => setMsg({ text: feedbackFor(help(), mode), tone: 'hint' })} /> : null}
           />
         }
+        footer={finished || solved ? undefined : <Feedback message={msg.text} tone={msg.tone} compact={short} />}
       >
-        <Text style={styles.problem}>
-          {problem.dividend} ÷ {problem.divisor}
-        </Text>
+        {short ? null : (
+          <View style={styles.problem}>
+            <Title3D text={`${problem.dividend} ÷ ${problem.divisor}`} size={34} />
+          </View>
+        )}
 
         {wide ? (
           <View style={styles.wideRow}>
@@ -174,11 +192,11 @@ export function Phase2Game({ problem, stat, title, subtitle, withChoice, onBack,
           </>
         )}
 
-        <View style={{ marginTop: 12 }}>
-          <Feedback message={msg.text} tone={msg.tone} />
-        </View>
-
-        {hint1 ? <RowHint slot={hint1} problem={problem} /> : null}
+        {finished || solved ? (
+          <View style={{ marginTop: 12 }}>
+            <Feedback message={msg.text} tone={msg.tone} />
+          </View>
+        ) : null}
 
         {solved ? <Button title="كرر المغامرة بمسألة جديدة" icon="🔁" onPress={onRetry} style={{ marginTop: 14 }} /> : null}
 
@@ -193,12 +211,20 @@ export function Phase2Game({ problem, stat, title, subtitle, withChoice, onBack,
             onPick={(v) => {
               if (choice.done) return;
               if (v === problem.mc.answer) {
+                setFinalHit(true);
+                reward(useFx.getState().correct());
                 playSound('correct');
                 setChoice({ ...choice, done: true });
                 setMsg({ text: `أحسنت! ناتج القسمة هو ${problem.quotient} 🌟`, tone: 'success' });
               } else {
                 playSound('hint');
+                useFx.getState().wrong();
                 const w = [...choice.wrong, v];
+                if (w.length >= 3) {
+                  setChoice({ wrong: w, done: true, failed: true });
+                  setMsg({ text: `ناتج القسمة هو ${problem.parts.join(' + ')} = ${problem.quotient}. كرر المغامرة بمسألة جديدة 💪`, tone: 'error' });
+                  return;
+                }
                 setChoice({ ...choice, wrong: w });
                 setMsg({
                   text: w.length === 1 ? 'اجمع أجزاء ناتج القسمة: اتبع السهم الأحمر فوق المستطيل ➕' : 'اختر من بين الرقمين المضيئين 👇',
@@ -206,8 +232,8 @@ export function Phase2Game({ problem, stat, title, subtitle, withChoice, onBack,
                 });
               }
             }}
-            onDone={onSuccess}
-            successButton={successButton}
+            onDone={choice.failed ? onRetry : onSuccess}
+            successButton={choice.failed ? 'كرر المغامرة بمسألة جديدة' : successButton}
           />
         ) : null}
       </Screen>
@@ -215,9 +241,16 @@ export function Phase2Game({ problem, stat, title, subtitle, withChoice, onBack,
   );
 }
 
-function praise(i: number) {
+const ROW_PROMPT: Record<Row, string> = {
+  top: 'اختر الرقم المناسب للخانة المضيئة',
+  partial: 'اختر الرقم المناسب لهذه الخانة',
+  product: 'اضرب المقسوم عليه في الناتج الجزئي',
+  rest: 'اطرح لتعرف المتبقي',
+};
+
+function praise(i: number, row: Row) {
   const list = ['أحسنت! ✅', 'رائع يا بطل! ⭐', 'ممتاز! استمر 🚀', 'إجابة صحيحة 👏'];
-  return `${list[i % list.length]} انتقل للخانة المضيئة التالية`;
+  return `${list[i % list.length]} ${ROW_PROMPT[row]}`;
 }
 
 /** Cells to light for hint 1 of each row type */
@@ -252,22 +285,16 @@ function AreaBoard({
   /** multiple-choice hint: arrow over the quotient parts with + signs between them */
   sumHint?: boolean;
 }) {
+  const [w, setW] = useState(0);
   const cols: Col[] = [0, 1, 2];
   const rows: Row[] = ['partial', 'product', 'rest'];
   return (
-    <View style={styles.board}>
+    <View style={styles.board} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       <View style={styles.boardRow}>
         <View style={styles.divCol} />
         {cols.map((c) => (
           <View key={c} style={styles.colHead}>
-            {hintRow === 'top' && hintCol === c ? (
-              <View style={styles.placeHintRow}>
-                <CurvedPointer />
-                <Text style={[styles.placeName, styles.placeNameHint]}>{PLACE_NAMES[c]}</Text>
-              </View>
-            ) : (
-              <Text style={styles.placeName}>{PLACE_NAMES[c]}</Text>
-            )}
+            <Text style={styles.placeName}>{PLACE_NAMES[c]}</Text>
           </View>
         ))}
       </View>
@@ -284,7 +311,7 @@ function AreaBoard({
         <View style={styles.divCol} />
         <View style={styles.topCells}>
           {cols.map((c) => (
-            <Cell key={c} id={key('top', c)} value={filled.get(key('top', c))} active={active} glowSlot={glowSlot} link={linkCells} top />
+            <Cell key={c} id={key('top', c)} value={filled.get(key('top', c))} active={active} glowSlot={glowSlot} link={linkCells} hinted={hintRow !== null} top />
           ))}
           {sumHint
             ? ['33.33%', '66.66%'].map((left) => (
@@ -314,7 +341,7 @@ function AreaBoard({
                     glowSlot={glowSlot}
                     link={linkCells}
                     fixed={r === 'partial' && c === 0}
-                    pointNext={hintRow === 'partial'}
+                    hinted={hintRow !== null}
                   />
                 </View>
               ))}
@@ -322,6 +349,78 @@ function AreaBoard({
           ))}
         </View>
       </View>
+      {w > 0 && hintRow !== null && hintCol !== null ? <HintArrow w={w} row={hintRow} col={hintCol} /> : null}
+    </View>
+  );
+}
+
+/* Fixed board geometry shared by the layout and the arrows drawn over it */
+const HEAD_H = 46;
+const TOP_H = 44;
+const GAP = 4;
+const DIV_W = 46;
+const RECT_Y = HEAD_H + GAP + TOP_H + GAP;
+const ROW_H = 53.5;
+
+/** Hint 1 of each row, drawn over the model exactly like the figures in the document */
+function HintArrow({ w, row, col }: { w: number; row: Row; col: Col }) {
+  const x0 = DIV_W + GAP;
+  const cw = (w - x0) / 3;
+  const left = x0 + cw * col;
+  const mid = left + cw / 2;
+  const rowY = (r: number) => RECT_Y + 3 + 26 + r * ROW_H;
+  const topY = HEAD_H + GAP + TOP_H / 2;
+  const h = RECT_Y + 6 + 3 * ROW_H;
+  let arrow;
+  if (row === 'top') {
+    // bent yellow arrow: rises beside the slot and points at مئات / عشرات / آحاد
+    const x = Math.max(left - 1, 8);
+    arrow = <BlockArrow color="#FFE600" d={`M ${x} ${topY + 20} L ${x} 44 Q ${x} 32 ${x + 10} 32 L ${Math.max(x + 10, mid - 32)} 32`} tips={[{ x: mid - 20, y: 32, dir: 'right' }]} />;
+  } else if (row === 'partial') {
+    // from the remainder of the previous column up into this cell: same number (=)
+    const x = left - 13;
+    arrow = (
+      <BlockArrow
+        d={`M ${x} ${rowY(2) + 16} L ${x} ${rowY(0) + 12} Q ${x} ${rowY(0)} ${x + 12} ${rowY(0)} L ${left + 8} ${rowY(0)}`}
+        tips={[{ x: left + 21, y: rowY(0), dir: 'right' }]}
+        badge={{ x, y: rowY(1), text: '=' }}
+      />
+    );
+  } else if (row === 'product') {
+    // from the divisor to the partial quotient of this column, with ×
+    arrow =
+      col === 0 ? (
+        <BlockArrow
+          d={`M 23 ${RECT_Y + 2} L 23 ${topY + 12} Q 23 ${topY} 34 ${topY} L ${x0} ${topY}`}
+          tips={[{ x: x0 + 13, y: topY, dir: 'right' }]}
+          badge={{ x: 20, y: topY - 18, text: '×' }}
+        />
+      ) : (
+        <BlockArrow
+          d={`M 23 ${RECT_Y + 2} L 23 22 Q 23 10 35 10 L ${left + 1} 10 Q ${left + 13} 10 ${left + 13} 22 L ${left + 13} ${HEAD_H - 6}`}
+          tips={[{ x: left + 13, y: HEAD_H + GAP + 5, dir: 'down' }]}
+          badge={{ x: 23, y: topY - 6, text: '×' }}
+        />
+      );
+  } else {
+    // links the number and the one under it, with −
+    const x = left + cw - 5;
+    arrow = (
+      <BlockArrow
+        d={`M ${x - 6} ${rowY(0)} L ${x} ${rowY(0)} L ${x} ${rowY(1)} L ${x - 6} ${rowY(1)}`}
+        tips={[
+          { x: x - 16, y: rowY(0), dir: 'left' },
+          { x: x - 16, y: rowY(1), dir: 'left' },
+        ]}
+        badge={{ x, y: (rowY(0) + rowY(1)) / 2, text: '−' }}
+      />
+    );
+  }
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Svg width={w} height={h}>
+        {arrow}
+      </Svg>
     </View>
   );
 }
@@ -334,7 +433,7 @@ function Cell({
   link,
   top,
   fixed,
-  pointNext,
+  hinted,
 }: {
   id: string;
   value?: number;
@@ -343,19 +442,14 @@ function Cell({
   link: string[];
   top?: boolean;
   fixed?: boolean;
-  /** carry hint: arrow from this lit cell to the next column */
-  pointNext?: boolean;
+  /** hint 1 is on screen: the wanted slot turns yellow */
+  hinted?: boolean;
 }) {
   const isActive = active && key(active.row, active.col) === id;
   const isLinked = link.includes(id);
   if (value !== undefined) {
     return (
       <View style={[styles.cell, top ? styles.cellTopFilled : styles.cellFilled, fixed && styles.cellFixed, isLinked && styles.cellLinked]}>
-        {isLinked && pointNext ? (
-          <View style={styles.carryArrow} pointerEvents="none">
-            <ArrowHead dir="right" color={colors.sunDeep} size={9} />
-          </View>
-        ) : null}
         <Text style={[styles.cellText, top && { color: colors.white }]} numberOfLines={1} adjustsFontSizeToFit>
           {value}
         </Text>
@@ -370,6 +464,7 @@ function Cell({
             styles.cell,
             styles.cellEmpty,
             isActive && styles.cellActive,
+            isActive && hinted && styles.cellHinted,
             isActive && hovered && styles.cellHover,
             glowSlot === id && styles.cellGlow,
           ]}
@@ -378,28 +473,6 @@ function Cell({
         </View>
       )}
     </DropZone>
-  );
-}
-
-/* ---------------- Hints under the board ---------------- */
-
-function RowHint({ slot, problem }: { slot: AreaSlot; problem: AreaProblem }) {
-  // pictures only; the top-row and carry hints are drawn directly on the board
-  const col = slot.col;
-  let body: ReactNode = null;
-  if (slot.row === 'product') {
-    body = <CurvedLink from={String(problem.divisor)} to={String(problem.parts[col])} op="×" width={230} />;
-  } else if (slot.row === 'rest') {
-    const part = problem.slots.find((s) => s.row === 'partial' && s.col === col)?.value ?? problem.dividend;
-    const prod = problem.slots.find((s) => s.row === 'product' && s.col === col)?.value ?? 0;
-    body = <CurvedLink from={String(part)} to={String(prod)} op="−" width={230} color={colors.coral} />;
-  } else {
-    return null;
-  }
-  return (
-    <View style={styles.hintCard}>
-      <View style={{ alignItems: 'center' }}>{body}</View>
-    </View>
   );
 }
 
@@ -424,7 +497,7 @@ function ChoiceQuestion({
   const litSet = state.wrong.length >= 2 ? new Set([problem.mc.answer, other ?? -1]) : null;
   const last = state.wrong[state.wrong.length - 1];
   return (
-    <View style={styles.mcCard}>
+    <Panel light style={{ marginTop: 12 }} bodyStyle={styles.mcCard}>
       <Text style={styles.mcTitle}>ناتج القسمة هو:</Text>
       {state.wrong.length >= 1 && !state.done ? (
         <View style={styles.sumRow}>
@@ -451,21 +524,19 @@ function ChoiceQuestion({
         })}
       </View>
       {state.done ? <Button title={successButton ?? 'تابع'} icon="🚀" variant="success" onPress={onDone} /> : null}
-    </View>
+    </Panel>
   );
 }
 
 const styles = StyleSheet.create({
-  problem: { fontFamily: fonts.black, color: colors.white, fontSize: 30, lineHeight: 44, textAlign: 'center', marginBottom: 8 },
+  problem: { alignItems: 'center', marginBottom: 6 },
   wideRow: { flexDirection: 'row', gap: 14, alignItems: 'flex-start' },
-  boardCard: { backgroundColor: colors.white, borderRadius: radii.xl, padding: 10, borderWidth: 3, borderColor: colors.paperLine },
+  boardCard: { padding: 7 },
   board: { gap: 4 },
   boardRow: { flexDirection: 'row', alignItems: 'stretch', gap: 4 },
   divCol: { width: 46, alignItems: 'center', justifyContent: 'flex-start' },
-  colHead: { flex: 1, alignItems: 'center' },
-  placeName: { fontFamily: fonts.black, fontSize: 14, color: colors.inkSoft },
-  placeNameHint: { color: colors.white, backgroundColor: colors.sunDeep, borderRadius: 8, paddingHorizontal: 6, overflow: 'hidden' },
-  placeHintRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, marginBottom: -6 },
+  colHead: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: 46 },
+  placeName: { fontFamily: fonts.black, fontSize: 17, color: colors.inkSoft },
   topCells: { flex: 1, flexDirection: 'row', gap: 4 },
   plus: {
     position: 'absolute',
@@ -499,7 +570,11 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 10,
-    backgroundColor: colors.seaDeep,
+    backgroundColor: '#1696F0',
+    borderWidth: 2,
+    borderColor: '#BDEBFF',
+    borderBottomWidth: 5,
+    borderBottomColor: '#0750A6',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 4,
@@ -523,35 +598,23 @@ const styles = StyleSheet.create({
   },
   cellEmpty: { borderWidth: 2, borderStyle: 'dashed', borderColor: '#B7C6E8', backgroundColor: 'rgba(255,255,255,0.6)' },
   cellActive: { borderStyle: 'solid', borderColor: colors.grape, backgroundColor: colors.grapeSoft, borderWidth: 3 },
+  cellHinted: { borderColor: colors.sunDeep, backgroundColor: '#FFF27A' },
   cellHover: { backgroundColor: '#D9CCFF', transform: [{ scale: 1.05 }] },
   cellGlow: { borderColor: colors.mintDeep, backgroundColor: '#BBF7D0' },
-  cellFilled: { backgroundColor: colors.white, borderWidth: 2, borderColor: '#C7E9FB' },
-  cellTopFilled: { backgroundColor: colors.peach },
+  cellFilled: { backgroundColor: colors.white, borderWidth: 2, borderColor: '#C7E9FB', borderBottomWidth: 5, borderBottomColor: '#8CC9EE' },
+  cellTopFilled: { backgroundColor: '#FF9331', borderWidth: 2, borderColor: '#FFD9A8', borderBottomWidth: 5, borderBottomColor: '#B84A00' },
   cellFixed: { backgroundColor: colors.white, borderColor: colors.seaDeep },
-  carryArrow: { position: 'absolute', right: -14, top: -12, transform: [{ rotate: '-40deg' }], zIndex: 5 },
   cellLinked: { backgroundColor: colors.sun, borderColor: colors.sunDeep, borderWidth: 3 },
-  cellText: { fontFamily: fonts.black, fontSize: 19, color: colors.ink },
-  palette: { marginTop: 12, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: radii.lg, padding: 10, borderWidth: 1, borderColor: colors.glassLine },
-  paletteWide: { marginTop: 0 },
-  paletteTitle: { fontFamily: fonts.black, color: colors.white, fontSize: 15, textAlign: 'center', marginBottom: 8 },
+  cellText: { fontFamily: fonts.black, fontSize: 21, lineHeight: 31, color: colors.ink },
+  palette: { paddingHorizontal: 8, paddingBottom: 10, paddingTop: 2 },
+  paletteTitle: { fontFamily: fonts.black, color: colors.white, fontSize: 17, lineHeight: 27, textAlign: 'center', marginBottom: 3 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
   tileWrap: {},
-  tile: {
-    width: 72,
-    height: 50,
-    borderRadius: radii.sm,
-    backgroundColor: colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderBottomWidth: 4,
-    borderBottomColor: colors.paperLine,
-  },
-  tileLit: { backgroundColor: '#BBF7D0', borderBottomColor: colors.mintDeep, borderWidth: 2, borderColor: colors.mint },
+  tile: { width: 72, height: 50 },
   tileDim: { opacity: 0.18 },
   tileLifted: { shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 6 } },
-  tileText: { fontFamily: fonts.black, fontSize: 20, color: colors.ink },
-  hintCard: { marginTop: 10, backgroundColor: colors.sunSoft, borderRadius: radii.lg, borderWidth: 2, borderColor: colors.sun, padding: 12, gap: 6 },
-  mcCard: { marginTop: 14, backgroundColor: colors.white, borderRadius: radii.xl, padding: 14, gap: 12 },
+  tileText: { fontFamily: fonts.black, fontSize: 24, lineHeight: 35, color: '#4A2300' },
+  mcCard: { padding: 14, gap: 10 },
   mcTitle: { fontFamily: fonts.black, color: colors.ink, fontSize: 20, textAlign: 'center' },
   sumRow: { backgroundColor: colors.sunSoft, borderRadius: radii.md, padding: 8, borderWidth: 2, borderColor: colors.sun },
   sumText: { fontFamily: fonts.black, color: colors.ink, fontSize: 20, textAlign: 'center' },

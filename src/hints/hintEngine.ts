@@ -46,7 +46,7 @@ export function feedbackFor(s: StepHints, mode: HintMode): string {
   if (s.solved) return 'لا بأس يا بطل! شاهد الحل جيدًا ثم كرر المغامرة بمسألة جديدة 💪';
   if (s.errors === 1) return 'حاول مرة أخرى ❌';
   if (mode === 'on_demand' && s.shown < s.available) return 'يمكنك الآن الضغط على زر المساعدة 💡';
-  if (s.shown === 1) return 'انظر إلى التلميح 👇 ثم حاول';
-  if (s.shown === 2) return 'تلميح أقوى 👇 انظر جيدًا إلى الألوان';
+  if (s.shown === 1) return 'انظر إلى التلميح ثم حاول';
+  if (s.shown === 2) return 'اختر الإجابة من بين الاختيارات المضيئة 🟩';
   return 'حاول مرة أخرى ❌';
 }

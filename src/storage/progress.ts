@@ -3,6 +3,8 @@ import { DEFAULT_HINT_MODE, type HintMode } from '@/src/config/env';
 
 export type LevelId = 'prep' | 'level1' | 'level2';
 export type VideoId = 'intro' | 'prep' | 'level1' | 'level2' | 'finale';
+/** ship looks bought in the garage */
+export type SkinId = 'classic' | 'comet' | 'galaxy' | 'gold';
 export type StatKey = LevelId | 'bank';
 
 export type Stats = {
@@ -22,6 +24,14 @@ export type StudentProgress = {
   videosSeen: Partial<Record<VideoId, boolean>>;
   xp: number;
   badges: string[];
+  /** play currency earned by correct answers (missing in older saves) */
+  crystals?: number;
+  skin?: SkinId;
+  skins?: SkinId[];
+  /** every right answer charges one unit; a free star race burns FLIGHT_FUEL */
+  fuel?: number;
+  /** best star-race score */
+  best?: number;
   stats: Record<StatKey, Stats>;
 };
 
@@ -29,6 +39,7 @@ export type SaveData = {
   version: 2;
   hintMode: HintMode;
   lastCode: string | null;
+  musicOff?: boolean;
   students: Record<string, StudentProgress>;
 };
 
