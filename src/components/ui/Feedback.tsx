@@ -1,6 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
+import { Text } from '@/src/components/ui/Text';
 import { fonts } from '@/src/theme/typography';
 import { Robot, type Mood } from './Art';
 import { Icon, plain, type IconName } from './Icon';

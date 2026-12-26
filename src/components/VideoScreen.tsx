@@ -1,7 +1,8 @@
 import { useEvent, useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/src/components/ui/Text';
 import { VIDEO_SOURCES } from '@/src/data/videos';
 import type { VideoId } from '@/src/storage/progress';
 import { colors, radii } from '@/src/theme/colors';

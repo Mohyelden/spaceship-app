@@ -1,7 +1,8 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { Text } from '@/src/components/ui/Text';
 import { IconButton } from '@/src/components/ui/Button';
 import { CrystalCounter } from '@/src/components/ui/GameHud';
 import { Icon, plain } from '@/src/components/ui/Icon';
@@ -11,6 +12,7 @@ import { useFx } from '@/src/fx/fxStore';
 import { playSound } from '@/src/sound/sounds';
 import type { LevelId } from '@/src/storage/progress';
 import { fonts } from '@/src/theme/typography';
+import { useRoom } from '@/src/components/ui/useRoom';
 import { FOES } from './foes';
 
 export const arenaH = (screenH: number) => (screenH < 620 ? 62 : screenH < 720 ? 74 : 96);
@@ -21,7 +23,7 @@ export const arenaH = (screenH: number) => (screenH < 620 ? 62 : screenH < 720 ?
  * exercise below reports – it never changes questions, hints or statistics.
  */
 export function BattleHud({ title, onBack, left, foe, hp, intro }: { title: string; onBack: () => void; left?: ReactNode; foe: LevelId; /** 1 full … 0 defeated */ hp: number; /** play the "versus" card first */ intro?: boolean }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useRoom();
   const H = arenaH(height);
   const [w, setW] = useState(0);
   const event = useFx((s) => s.event);

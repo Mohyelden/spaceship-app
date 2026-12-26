@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Text } from '@/src/components/ui/Text';
 import Svg, { Defs, Path, RadialGradient, Stop } from 'react-native-svg';
 import { fonts } from '@/src/theme/typography';
 import { Float, PopIn, Robot, Ship } from './ui/Art';

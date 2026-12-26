@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Text } from '@/src/components/ui/Text';
 import { Float, PopIn, Robot, Ship } from '@/src/components/ui/Art';
 import { SpaceBackground } from '@/src/components/ui/SpaceBackground';
 import { Title3D } from '@/src/components/ui/Title3D';

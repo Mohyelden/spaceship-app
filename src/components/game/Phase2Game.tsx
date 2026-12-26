@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Text } from '@/src/components/ui/Text';
 import Svg from 'react-native-svg';
 import { feedbackFor } from '@/src/hints/hintEngine';
 import { useStepHints } from '@/src/hints/useStepHints';
@@ -15,6 +16,7 @@ import { Feedback, type Tone } from '../ui/Feedback';
 import { Gloss, Panel } from '../ui/Gloss';
 import { BattleHud } from '@/src/battle/BattleHud';
 import { foeOf } from '@/src/battle/foes';
+import { useRoom } from '@/src/components/ui/useRoom';
 import { HelpButton } from '../ui/HelpButton';
 import { Screen } from '../ui/Screen';
 import { Title3D } from '../ui/Title3D';
@@ -48,8 +50,7 @@ export function Phase2Game({ problem, stat, title, subtitle, withChoice, onBack,
   const { hints, mode, wrong, correct, help, helpOn } = useStepHints(stat);
   const reward = useGameStore((s) => s.reward);
   const [step, setStep] = useState(0);
-  const { width: winW, height: winH } = useWindowDimensions();
-  const short = winH < 720;
+  const { width: winW, short, mid } = useRoom();
   const [finalHit, setFinalHit] = useState(false);
   const [solved, setSolved] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -135,8 +136,8 @@ export function Phase2Game({ problem, stat, title, subtitle, withChoice, onBack,
 
   const palette =
     !finished && !solved ? (
-      <Panel style={wide ? undefined : { marginTop: short ? 5 : 10 }} bodyStyle={[styles.palette, short && { paddingBottom: 6 }]}>
-        {short ? <View style={{ height: 6 }} /> : <Text style={styles.paletteTitle}>لوحة الأرقام</Text>}
+      <Panel style={wide ? undefined : { marginTop: short ? 5 : 10 }} bodyStyle={[styles.palette, mid && { paddingBottom: 6 }]}>
+        {mid ? <View style={{ height: 6 }} /> : <Text style={styles.paletteTitle}>لوحة الأرقام</Text>}
         <View style={styles.tiles}>
           {problem.tiles.map((t) => {
             const dim = narrowed ? !narrowed.has(t) : false;
@@ -144,7 +145,7 @@ export function Phase2Game({ problem, stat, title, subtitle, withChoice, onBack,
             return (
               <Draggable key={t} item={t} disabled={dim} style={styles.tileWrap}>
                 {({ dragging: lifted }) => (
-                  <Gloss tone={lit ? 'mint' : 'sun'} radius={16} depth={5} style={[dim && styles.tileDim, lifted && styles.tileLifted]} faceStyle={[styles.tile, winW < 350 && { width: 58 }, short && { height: 38 }]}>
+                  <Gloss tone={lit ? 'mint' : 'sun'} radius={16} depth={5} style={[dim && styles.tileDim, lifted && styles.tileLifted]} faceStyle={[styles.tile, winW < 380 && { width: 66 }, winW < 350 && { width: 58 }, mid && { height: 42 }, short && { height: 38 }]}>
                     <Text style={styles.tileText}>{t}</Text>
                   </Gloss>
                 )}
@@ -174,7 +175,7 @@ export function Phase2Game({ problem, stat, title, subtitle, withChoice, onBack,
         }
         footer={finished || solved ? undefined : <Feedback message={msg.text} tone={msg.tone} compact={short} />}
       >
-        {short ? null : (
+        {mid ? null : (
           <View style={styles.problem}>
             <Title3D text={`${problem.dividend} ÷ ${problem.divisor}`} size={34} />
           </View>

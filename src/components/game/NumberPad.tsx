@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/src/components/ui/Text';
 import { buzz } from '@/src/fx/haptics';
 import { playSound } from '@/src/sound/sounds';
 import { fonts } from '@/src/theme/typography';

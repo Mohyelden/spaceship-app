@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Text } from '@/src/components/ui/Text';
 import Svg, { Rect, Text as SvgText } from 'react-native-svg';
 import { ROLE_LABELS, ROLE_ORDER, roleValue, type CardRole, type Phase1Problem } from '@/src/data/problems/prep';
 import { feedbackFor } from '@/src/hints/hintEngine';
@@ -152,7 +153,7 @@ export function ReverseCheck({ problem, onBack, onSuccess, onRetry }: Props) {
 
         <View style={styles.done}>
           <Text style={styles.doneText}>{`${problem.dividend} ÷ ${problem.divisor} = ${problem.quotient}`}</Text>
-          <Text style={styles.rem}>الباقي {problem.remainder}</Text>
+          <Text style={styles.rem} numberOfLines={1}>{`الباقي ${problem.remainder}`}</Text>
         </View>
 
         <Text style={styles.heading}>تحقق من حلّك بالعملية العكسية!</Text>

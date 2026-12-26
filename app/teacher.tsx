@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Share, StyleSheet, View } from 'react-native';
+import { Text } from '@/src/components/ui/Text';
 import { Button } from '@/src/components/ui/Button';
 import { Screen } from '@/src/components/ui/Screen';
 import { TopBar } from '@/src/components/ui/TopBar';
@@ -99,7 +100,7 @@ function StudentRow({
       <View style={styles.rowBetween}>
         <Text style={styles.code}>{s.code === PLAYER ? 'اللاعب' : s.code}</Text>
         <Text style={styles.meta}>
-          {starsOf(s)} نجوم · {s.xp} XP · {s.logins} مرة لعب
+          {`${starsOf(s)} نجوم · \u2068${s.xp} XP\u2069 · ${s.logins} مرة لعب`}
         </Text>
       </View>
       <View style={styles.table}>

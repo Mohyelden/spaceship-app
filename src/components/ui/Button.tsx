@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, useWindowDimensions, View, type ViewStyle } from 'react-native';
+import { Text } from '@/src/components/ui/Text';
 import { playSound } from '@/src/sound/sounds';
 import { colors } from '@/src/theme/colors';
 import { fonts } from '@/src/theme/typography';

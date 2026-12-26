@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '@/src/components/ui/Text';
 import { colors } from '@/src/theme/colors';
 import { fonts } from '@/src/theme/typography';
 import { IconButton } from './Button';

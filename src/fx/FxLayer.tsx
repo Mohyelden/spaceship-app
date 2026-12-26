@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRoom } from '@/src/components/ui/useRoom';
 import { arenaH } from '@/src/battle/BattleHud';
 import { Versus } from '@/src/battle/Versus';
 import { Icon } from '@/src/components/ui/Icon';
@@ -41,7 +42,8 @@ function Flash() {
 }
 
 function Burst({ e }: { e: FxEvent }) {
-  const { width: w, height: h } = useWindowDimensions();
+  const { width: w } = useWindowDimensions();
+  const { height: room } = useRoom();
   const insets = useSafeAreaInsets();
   const [v, on] = useOnce(1250);
   const [bits] = useState(() =>
@@ -53,7 +55,7 @@ function Burst({ e }: { e: FxEvent }) {
   if (!on) return null;
   // the purse: left end of the centred HUD column
   const col = Math.min(w, w >= 820 ? 1000 : 560);
-  const x0 = (w - col) / 2, A = arenaH(h);
+  const x0 = (w - col) / 2, A = arenaH(room);
   const cx = x0 + A * 0.85, cy = Math.max(insets.top, 10) + 46 + A / 2; // on the thief
   const tx = x0 + 34, ty = Math.max(insets.top, 10) + 22; // the purse
   return (

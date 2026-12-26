@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/src/components/ui/Text';
 import { Float, PopIn, Ship } from '@/src/components/ui/Art';
 import { Button } from '@/src/components/ui/Button';
 import { Feedback, type Tone } from '@/src/components/ui/Feedback';
@@ -14,6 +15,7 @@ import { playSound } from '@/src/sound/sounds';
 import type { SkinId } from '@/src/storage/progress';
 import { useGameStore, useSkin, useStudent } from '@/src/store/gameStore';
 import { fonts } from '@/src/theme/typography';
+import { useRoom } from '@/src/components/ui/useRoom';
 
 const SKINS: { id: SkinId; name: string; price: number }[] = [
   { id: 'classic', name: 'الشجاع', price: 0 },
@@ -25,7 +27,7 @@ const SKINS: { id: SkinId; name: string; price: number }[] = [
 /** Ship workshop: crystals earned by correct answers buy new looks (looks only – never answers or hints) */
 export default function Garage() {
   const router = useRouter();
-  const short = useWindowDimensions().height < 720;
+  const { short } = useRoom();
   const student = useStudent();
   const mine = useSkin();
   const wearSkin = useGameStore((s) => s.wearSkin);

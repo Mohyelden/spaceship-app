@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/src/components/ui/Text';
 import { Image } from 'expo-image';
 import Svg, { Text as SvgText } from 'react-native-svg';
 import { feedbackFor } from '@/src/hints/hintEngine';
@@ -10,6 +11,7 @@ import { Button } from '../ui/Button';
 import { Feedback, type Tone } from '../ui/Feedback';
 import { Gloss, Panel } from '../ui/Gloss';
 import { BattleHud } from '@/src/battle/BattleHud';
+import { useRoom } from '@/src/components/ui/useRoom';
 import { HelpButton } from '../ui/HelpButton';
 import { Ship } from '../ui/Art';
 import { LiveSky } from '../ui/SpaceBackground';
@@ -39,8 +41,7 @@ export function GateGame({ a, b, onBack, onSuccess, onRetry }: Props) {
   const c = a * b;
   const options = [`${a} ÷ ${b} = ${c}`, `${c} × ${b} = ${a}`, `${b} ÷ ${a} = ${c}`, `${c} ÷ ${a} = ${b}`];
   const { hints, mode, wrong, correct, help, helpOn } = useStepHints('prep');
-  const { width: winW, height: winH } = useWindowDimensions();
-  const short = winH < 720;
+  const { width: winW, short } = useRoom();
   const [state, setState] = useState<'ask' | 'open' | 'solved'>('ask');
   const [last, setLast] = useState<number | null>(null);
   const [msg, setMsg] = useState<{ text: string; tone: Tone }>({

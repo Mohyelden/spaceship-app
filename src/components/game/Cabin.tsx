@@ -1,7 +1,8 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { type ReactNode, useEffect, useState } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
+import { Text } from '@/src/components/ui/Text';
 import { fonts } from '@/src/theme/typography';
 import { Icon } from '../ui/Icon';
 import { LiveSky } from '../ui/SpaceBackground';
@@ -65,7 +66,7 @@ export function Cabin({ screens, children, tight, onBoard }: { screens: CabinScr
               <View key={TAGS[i]} style={[box(SCREEN_AT[i], 124, 164), styles.screen]}>
                 <LinearGradient colors={GLASS[s.state]} style={StyleSheet.absoluteFill} />
                 {s.state === 'active' ? (
-                  <Animated.Text style={[styles.line, { fontSize: 92 * k, lineHeight: 128 * k, transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.1] }) }] }]}>؟</Animated.Text>
+                  <Animated.Text allowFontScaling={false} style={[styles.line, { fontSize: 92 * k, lineHeight: 128 * k, transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.1] }) }] }]}>؟</Animated.Text>
                 ) : s.state === 'green' ? (
                   <Icon name="checkWhite" size={92 * k} />
                 ) : (

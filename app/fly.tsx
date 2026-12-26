@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '@/src/components/ui/Text';
 import { Confetti, Rays } from '@/src/components/Celebration';
 import { PopIn, Robot } from '@/src/components/ui/Art';
 import { Button } from '@/src/components/ui/Button';

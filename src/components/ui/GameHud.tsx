@@ -1,6 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { Text } from '@/src/components/ui/Text';
 import { useFx } from '@/src/fx/fxStore';
 import { useStudent } from '@/src/store/gameStore';
 import { fonts } from '@/src/theme/typography';

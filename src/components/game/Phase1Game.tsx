@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '@/src/components/ui/Text';
 import Svg, { Polygon, Rect } from 'react-native-svg';
 import { feedbackFor } from '@/src/hints/hintEngine';
 import { useStepHints } from '@/src/hints/useStepHints';
@@ -18,6 +19,7 @@ import { Feedback, type Tone } from '../ui/Feedback';
 import { Gloss, Panel } from '../ui/Gloss';
 import { BattleHud } from '@/src/battle/BattleHud';
 import { foeOf } from '@/src/battle/foes';
+import { useRoom } from '@/src/components/ui/useRoom';
 import { HelpButton } from '../ui/HelpButton';
 import { Screen } from '../ui/Screen';
 import { Title3D } from '../ui/Title3D';
@@ -55,7 +57,7 @@ export function Phase1Game({
   retryButton = 'كرر المغامرة لتتخطى هذه المرحلة',
 }: Props) {
   const { hints, mode, wrong, correct, help, helpOn } = useStepHints(stat);
-  const short = useWindowDimensions().height < 720;
+  const { short, mid } = useRoom();
   const [deck] = useState(() => [...ROLE_ORDER].sort(() => Math.random() - 0.5));
   const [placed, setPlaced] = useState<Partial<Record<CardRole, boolean>>>({});
   const [failedRole, setFailedRole] = useState<CardRole | null>(null);
@@ -137,12 +139,12 @@ export function Phase1Game({
           </View>
         )}
 
-        <Panel light bodyStyle={[styles.boardCard, short && { padding: 6 }]}>
-          <Board problem={problem} placed={placed} short={short} />
+        <Panel light bodyStyle={[styles.boardCard, mid && { padding: 6 }]}>
+          <Board problem={problem} placed={placed} short={short} mid={mid} />
         </Panel>
 
         {!done && !solved ? (
-          <View style={[styles.tray, short && { gap: 7, marginTop: 9 }]}>
+          <View style={[styles.tray, mid && { gap: 7, marginTop: 9 }]}>
             {deck.map((role) =>
               placed[role] ? null : (
                 <Draggable key={role} item={role} disabled={!!lit && !lit.has(role)} style={styles.cardWrap}>
@@ -151,7 +153,7 @@ export function Phase1Game({
                       tone={lit?.has(role) ? 'mint' : selected ? 'sun' : 'grape'}
                       radius={20}
                       style={[lit && !lit.has(role) && styles.cardDim, lifted && styles.cardLifted]}
-                      faceStyle={[styles.card, short && styles.cardShort]}
+                      faceStyle={[styles.card, mid && { height: 48 }, short && styles.cardShort]}
                     >
                       <Text style={styles.cardText}>{ROLE_LABELS[role]}</Text>
                     </Gloss>
@@ -162,7 +164,7 @@ export function Phase1Game({
           </View>
         ) : null}
 
-        {!done && !solved && !short ? <Text style={styles.trayHint}>اسحب البطاقة، أو اضغطها ثم اضغط مكانها</Text> : null}
+        {!done && !solved && !mid ? <Text style={styles.trayHint}>اسحب البطاقة، أو اضغطها ثم اضغط مكانها</Text> : null}
 
         {done || solved ? (
           <View style={styles.feedback}>
@@ -179,20 +181,20 @@ export function Phase1Game({
 
 /* ---------------- Board ---------------- */
 
-function NumberPill({ value, short }: { value: number; short?: boolean }) {
+function NumberPill({ value, short, mid }: { value: number; short?: boolean; mid?: boolean }) {
   return (
-    <Gloss tone="sea" radius={14} depth={short ? 4 : 5} faceStyle={[styles.pill, short && { height: 29 }]}>
-      <Text style={[styles.pillText, short && { fontSize: 20, lineHeight: 26 }]}>{value}</Text>
+    <Gloss tone="sea" radius={14} depth={short ? 4 : 5} faceStyle={[styles.pill, mid && { height: 34 }, short && { height: 29 }]}>
+      <Text style={[styles.pillText, mid && { fontSize: 22, lineHeight: 30 }, short && { fontSize: 20, lineHeight: 26 }]}>{value}</Text>
     </Gloss>
   );
 }
 
-function Slot({ role, filled, short }: { role: CardRole; filled?: boolean; short?: boolean }) {
+function Slot({ role, filled, short, mid }: { role: CardRole; filled?: boolean; short?: boolean; mid?: boolean }) {
   return (
     <DropZone id={role} disabled={filled} style={styles.slotWrap}>
       {({ hovered, armed }) =>
         filled ? (
-          <Gloss tone="mint" radius={14} depth={5} style={{ width: 104 }} faceStyle={{ height: short ? 27 : 41 }}>
+          <Gloss tone="mint" radius={14} depth={5} style={{ width: 104 }} faceStyle={{ height: short ? 27 : mid ? 32 : 41 }}>
             <Text style={styles.slotDone} numberOfLines={1}>
               {ROLE_LABELS[role]}
             </Text>
@@ -201,6 +203,7 @@ function Slot({ role, filled, short }: { role: CardRole; filled?: boolean; short
         <View
           style={[
             styles.slot,
+            mid && { height: 37 },
             short && { height: 32 },
             armed && styles.slotArmed,
             hovered && styles.slotHover,
@@ -218,10 +221,12 @@ function Board({
   problem,
   placed,
   short,
+  mid,
 }: {
   problem: Phase1Problem;
   placed: Partial<Record<CardRole, boolean>>;
   short?: boolean;
+  mid?: boolean;
 }) {
   return (
     <View style={styles.board}>
@@ -230,8 +235,8 @@ function Board({
         <View style={styles.leftCol} />
         <View style={styles.topRight}>
           <View style={styles.stack}>
-            <NumberPill short={short} value={roleValue(problem, 'quotient')} />
-            <Slot short={short} role="quotient" filled={placed.quotient} />
+            <NumberPill short={short} mid={mid} value={roleValue(problem, 'quotient')} />
+            <Slot short={short} mid={mid} role="quotient" filled={placed.quotient} />
           </View>
         </View>
       </View>
@@ -239,17 +244,17 @@ function Board({
       <View style={styles.rowMid}>
         {/* divisor: outside, left */}
         <View style={[styles.leftCol, styles.stack]}>
-          <NumberPill short={short} value={roleValue(problem, 'divisor')} />
-          <Slot short={short} role="divisor" filled={placed.divisor} />
+          <NumberPill short={short} mid={mid} value={roleValue(problem, 'divisor')} />
+          <Slot short={short} mid={mid} role="divisor" filled={placed.divisor} />
         </View>
         {/* the rectangle */}
-        <View style={[styles.rect, short && { minHeight: 104, padding: 5 }]}>
+        <View style={[styles.rect, mid && { minHeight: 124, padding: 6 }, short && { minHeight: 104, padding: 5 }]}>
           <View style={[styles.stack, { alignSelf: 'flex-start' }]}>
-            <NumberPill short={short} value={roleValue(problem, 'dividend')} />
-            <Slot short={short} role="dividend" filled={placed.dividend} />
+            <NumberPill short={short} mid={mid} value={roleValue(problem, 'dividend')} />
+            <Slot short={short} mid={mid} role="dividend" filled={placed.dividend} />
           </View>
           <View style={{ alignSelf: 'flex-end' }}>
-            <NumberPill short={short} value={roleValue(problem, 'remainder')} />
+            <NumberPill short={short} mid={mid} value={roleValue(problem, 'remainder')} />
           </View>
         </View>
       </View>
@@ -258,7 +263,7 @@ function Board({
       <View style={styles.rowBottom}>
         <View style={styles.leftCol} />
         <View style={styles.bottomRight}>
-          <Slot short={short} role="remainder" filled={placed.remainder} />
+          <Slot short={short} mid={mid} role="remainder" filled={placed.remainder} />
         </View>
       </View>
     </View>

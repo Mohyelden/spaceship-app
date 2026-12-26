@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/src/components/ui/Text';
 import { CabinGame } from '@/src/components/game/CabinGame';
 import { Phase1Game } from '@/src/components/game/Phase1Game';
 import { Phase2Game } from '@/src/components/game/Phase2Game';

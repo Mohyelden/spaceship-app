@@ -30,10 +30,11 @@ type Props = {
 /** Glossy candy block: gradient face, light on top, thick 3D edge below. Everything tappable is made of it. */
 export function Gloss({ tone = 'grape', radius = 18, depth = 6, pressed, children, style, faceStyle }: Props) {
   const [light, base, deep, edge, rim] = TONES[tone];
+  const fixed = StyleSheet.flatten(style)?.height !== undefined;
   const down = pressed ? depth - 2 : 0;
   return (
     <View style={[{ borderRadius: radius, backgroundColor: edge, paddingTop: down, paddingBottom: depth - down }, styles.shadow, style]}>
-      <LinearGradient colors={[light, base, deep]} locations={[0, 0.45, 1]} style={[styles.face, { borderRadius: radius, borderColor: rim }, faceStyle]}>
+      <LinearGradient colors={[light, base, deep]} locations={[0, 0.45, 1]} style={[styles.face, fixed && styles.fill, { borderRadius: radius, borderColor: rim }, faceStyle]}>
         <LinearGradient colors={['rgba(255,255,255,0.62)', 'rgba(255,255,255,0.06)']} style={[styles.shine, { borderRadius: Math.max(6, radius - 5) }]} />
         {children}
       </LinearGradient>
@@ -65,7 +66,9 @@ export function Panel({ children, style, bodyStyle, light, glow = '#4FD8FF' }: {
 
 const styles = StyleSheet.create({
   shadow: { shadowColor: '#070320', shadowOpacity: 0.45, shadowRadius: 9, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
-  face: { borderWidth: 2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexGrow: 1 },
+  face: { borderWidth: 2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  // only inside a block of fixed height: on phones a growing face in an auto-height block fills the whole screen
+  fill: { flexGrow: 1 },
   shine: { position: 'absolute', top: 2, left: 4, right: 4, height: '42%', pointerEvents: 'none' },
   panelOuter: { borderRadius: 26, backgroundColor: '#262C6B', paddingBottom: 5 },
   panelFrame: { borderRadius: 26, padding: 7 },

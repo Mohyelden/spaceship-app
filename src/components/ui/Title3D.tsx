@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '@/src/components/ui/Text';
 import { fonts } from '@/src/theme/typography';
 
 /** Chunky extruded game lettering (layers of the same text stacked downwards) */

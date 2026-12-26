@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Text } from '@/src/components/ui/Text';
 import { feedbackFor, type StepHints } from '@/src/hints/hintEngine';
 import { useStepHints } from '@/src/hints/useStepHints';
 import { SCREENS, type CabinStep, type DivisionProblem } from '@/src/data/problems/division';
@@ -13,6 +14,7 @@ import { Feedback, type Tone } from '../ui/Feedback';
 import { Panel } from '../ui/Gloss';
 import { BattleHud } from '@/src/battle/BattleHud';
 import { foeOf } from '@/src/battle/foes';
+import { useRoom } from '@/src/components/ui/useRoom';
 import { HelpButton } from '../ui/HelpButton';
 import { Screen } from '../ui/Screen';
 import Svg from 'react-native-svg';
@@ -78,8 +80,7 @@ export function CabinGame({
   successButton = 'استلم نجمتك ⭐',
   retryButton = 'كرر المغامرة بمسألة جديدة',
 }: Props) {
-  const { width, height } = useWindowDimensions();
-  const short = height < 720;
+  const { width, short } = useRoom();
   const [boardEnd, setBoardEnd] = useState(0);
   const wide = width >= 820;
   const { hints, mode, wrong, correct, help, helpOn } = useStepHints(stat);
